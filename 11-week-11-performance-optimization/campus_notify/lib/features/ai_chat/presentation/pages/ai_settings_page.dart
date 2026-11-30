@@ -42,13 +42,17 @@ class _AiSettingsPageState extends ConsumerState<AiSettingsPage> {
     if (!mounted) return;
 
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('API key dihapus — kembali ke mode offline.')),
+      const SnackBar(
+        content: Text('API key dihapus — kembali ke mode offline.'),
+      ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final configured = ref.watch(aiChatProvider.select((s) => s.apiKeyConfigured));
+    final configured = ref.watch(
+      aiChatProvider.select((s) => s.apiKeyConfigured),
+    );
 
     return Scaffold(
       appBar: AppBar(title: const Text('Pengaturan AI')),

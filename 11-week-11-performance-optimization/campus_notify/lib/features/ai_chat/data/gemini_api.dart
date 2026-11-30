@@ -4,13 +4,12 @@ import 'package:dio/dio.dart';
 
 /// Hasil pemanggilan Gemini — sudah dinormalisasi, parsing null-safe
 /// (response kosong / diblokir safety TIDAK boleh membuat crash).
-typedef AiCallResult =
-    ({
-      bool ok,
-      String? text,
-      int? statusCode,
-      String? reason,
-    });
+typedef AiCallResult = ({
+  bool ok,
+  String? text,
+  int? statusCode,
+  String? reason,
+});
 
 /// Client Gemini generatif. Hanya boleh dipakai repository impl (data layer).
 class GeminiApi {
@@ -61,10 +60,7 @@ class GeminiApi {
               ],
             },
           ],
-          'generationConfig': {
-            'temperature': 0.4,
-            'maxOutputTokens': 300,
-          },
+          'generationConfig': {'temperature': 0.4, 'maxOutputTokens': 300},
         },
       );
 

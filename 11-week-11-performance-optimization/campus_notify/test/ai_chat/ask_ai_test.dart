@@ -29,14 +29,20 @@ void main() {
 
       expect(result.answer, isNull);
       expect(result.failure, isA<ValidationFailure>());
-      expect(repo.lastQuestion, isNull, reason: 'repository tidak boleh dipanggil');
+      expect(
+        repo.lastQuestion,
+        isNull,
+        reason: 'repository tidak boleh dipanggil',
+      );
     });
 
     test('pertanyaan melebihi batas panjang ditolak', () async {
       final repo = FakeAiChatRepository();
       final usecase = AskAi(repo);
 
-      final result = await usecase(question: 'a' * (AskAi.maxQuestionLength + 1));
+      final result = await usecase(
+        question: 'a' * (AskAi.maxQuestionLength + 1),
+      );
 
       expect(result.answer, isNull);
       expect(result.failure, isA<ValidationFailure>());

@@ -40,8 +40,9 @@ void main() {
     child: const MaterialApp(home: ChatPage()),
   );
 
-  testWidgets('halaman chat mengirim pesan dan menampilkan fallback badge',
-      (tester) async {
+  testWidgets('halaman chat mengirim pesan dan menampilkan fallback badge', (
+    tester,
+  ) async {
     await tester.pumpWidget(harness());
     await tester.pumpAndSettle();
 

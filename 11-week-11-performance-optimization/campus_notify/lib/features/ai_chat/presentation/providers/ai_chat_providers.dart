@@ -102,7 +102,10 @@ class AiChatNotifier extends Notifier<AiChatState> {
       isFallback: result.isFallback,
     );
 
-    state = state.copyWith(isSending: false, messages: [...state.messages, reply]);
+    state = state.copyWith(
+      isSending: false,
+      messages: [...state.messages, reply],
+    );
   }
 
   Future<void> saveApiKey(String key) async {

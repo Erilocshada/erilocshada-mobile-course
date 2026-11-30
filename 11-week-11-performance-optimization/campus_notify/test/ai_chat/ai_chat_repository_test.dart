@@ -50,7 +50,8 @@ class StubAdapter implements HttpClientAdapter {
 }
 
 GeminiApi apiReturning({int status = 200, Map<String, dynamic>? body}) {
-  final dio = Dio()..httpClientAdapter = StubAdapter(status: status, body: body);
+  final dio = Dio()
+    ..httpClientAdapter = StubAdapter(status: status, body: body);
   return GeminiApi(dio: dio);
 }
 
@@ -68,38 +69,47 @@ Map<String, dynamic> geminiBody(String text) => {
 
 void main() {
   group('AiChatRepositoryImpl — fallback & normal response', () {
-    test('tanpa API key: langsung fallback ke data lokal, tanpa panggil API',
-        () async {
-      final repo = AiChatRepositoryImpl(
-        keyStore: FakeAiKeyStore(storedKey: null),
-        api: apiReturning(status: 500), // tidak akan pernah dipanggil
-      );
+    test(
+      'tanpa API key: langsung fallback ke data lokal, tanpa panggil API',
+      () async {
+        final repo = AiChatRepositoryImpl(
+          keyStore: FakeAiKeyStore(storedKey: null),
+          api: apiReturning(status: 500), // tidak akan pernah dipanggil
+        );
 
-      final result = await repo.ask(question: 'kapan jadwal UTS?');
+        final result = await repo.ask(question: 'kapan jadwal UTS?');
 
-      expect(result.isFallback, isTrue);
-      expect(result.answer, contains('Ujian Tengah Semester'));
-      expect(result.failure, isA<ValidationFailure>());
-    });
+        expect(result.isFallback, isTrue);
+        expect(result.answer, contains('Ujian Tengah Semester'));
+        expect(result.failure, isA<ValidationFailure>());
+      },
+    );
 
-    test('dengan API key + respons valid: jawaban LLM dipakai apa adanya',
-        () async {
-      final repo = AiChatRepositoryImpl(
-        keyStore: FakeAiKeyStore(storedKey: 'test-key'),
-        api: apiReturning(body: geminiBody('Jadwal UTS minggu 12.')),
-      );
+    test(
+      'dengan API key + respons valid: jawaban LLM dipakai apa adanya',
+      () async {
+        final repo = AiChatRepositoryImpl(
+          keyStore: FakeAiKeyStore(storedKey: 'test-key'),
+          api: apiReturning(body: geminiBody('Jadwal UTS minggu 12.')),
+        );
 
-      final result = await repo.ask(question: 'kapan jadwal UTS?');
+        final result = await repo.ask(question: 'kapan jadwal UTS?');
 
-      expect(result.isFallback, isFalse);
-      expect(result.answer, 'Jadwal UTS minggu 12.');
-      expect(result.failure, isNull);
-    });
+        expect(result.isFallback, isFalse);
+        expect(result.answer, 'Jadwal UTS minggu 12.');
+        expect(result.failure, isNull);
+      },
+    );
 
     test('API error HTTP 500: tidak crash, fallback ke data lokal', () async {
       final repo = AiChatRepositoryImpl(
         keyStore: FakeAiKeyStore(storedKey: 'test-key'),
-        api: apiReturning(status: 500, body: {'error': {'message': 'boom'}}),
+        api: apiReturning(
+          status: 500,
+          body: {
+            'error': {'message': 'boom'},
+          },
+        ),
       );
 
       final result = await repo.ask(question: 'cara langganan pengumuman?');
@@ -109,44 +119,48 @@ void main() {
       expect(result.failure, isA<NetworkFailure>());
     });
 
-    test('respons 200 tapi candidates kosong: dianggap tidak valid, fallback',
-        () async {
-      final repo = AiChatRepositoryImpl(
-        keyStore: FakeAiKeyStore(storedKey: 'test-key'),
-        api: apiReturning(body: {'candidates': <dynamic>[]}),
-      );
+    test(
+      'respons 200 tapi candidates kosong: dianggap tidak valid, fallback',
+      () async {
+        final repo = AiChatRepositoryImpl(
+          keyStore: FakeAiKeyStore(storedKey: 'test-key'),
+          api: apiReturning(body: {'candidates': <dynamic>[]}),
+        );
 
-      final result = await repo.ask(question: 'halo');
+        final result = await repo.ask(question: 'halo');
 
-      expect(result.isFallback, isTrue);
-      expect(result.failure, isA<NetworkFailure>());
-    });
+        expect(result.isFallback, isTrue);
+        expect(result.failure, isA<NetworkFailure>());
+      },
+    );
 
-    test('respons diblokir safety (part tanpa text): fallback, bukan exception',
-        () async {
-      final repo = AiChatRepositoryImpl(
-        keyStore: FakeAiKeyStore(storedKey: 'test-key'),
-        api: apiReturning(
-          body: {
-            'candidates': [
-              {
-                'content': {
-                  'parts': [
-                    {'inlineData': null},
-                  ],
+    test(
+      'respons diblokir safety (part tanpa text): fallback, bukan exception',
+      () async {
+        final repo = AiChatRepositoryImpl(
+          keyStore: FakeAiKeyStore(storedKey: 'test-key'),
+          api: apiReturning(
+            body: {
+              'candidates': [
+                {
+                  'content': {
+                    'parts': [
+                      {'inlineData': null},
+                    ],
+                  },
+                  'finishReason': 'SAFETY',
                 },
-                'finishReason': 'SAFETY',
-              },
-            ],
-          },
-        ),
-      );
+              ],
+            },
+          ),
+        );
 
-      final result = await repo.ask(question: 'halo');
+        final result = await repo.ask(question: 'halo');
 
-      expect(result.isFallback, isTrue);
-      expect(result.answer, isNotNull);
-    });
+        expect(result.isFallback, isTrue);
+        expect(result.answer, isNotNull);
+      },
+    );
 
     test('API key 401: pesan ramah menyebut Pengaturan AI', () async {
       final repo = AiChatRepositoryImpl(

@@ -88,7 +88,8 @@ class _ChatPageState extends ConsumerState<ChatPage> {
             child: ListView.builder(
               controller: _scrollController,
               padding: const EdgeInsets.all(12),
-              itemCount: chatState.messages.length + (chatState.isSending ? 1 : 0),
+              itemCount:
+                  chatState.messages.length + (chatState.isSending ? 1 : 0),
               itemBuilder: (context, index) {
                 if (index >= chatState.messages.length) {
                   return const _TypingIndicator();
