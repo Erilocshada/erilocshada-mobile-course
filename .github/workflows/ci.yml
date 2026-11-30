@@ -14,6 +14,7 @@ jobs:
         project:
           - 08-week-8-mid-project-review-&-code-review/campus_notify
           - 09-week-9-ai-assisted-development/week5_offline_notes
+          - 11-week-11-performance-optimization/campus_notify
     defaults:
       run:
         working-directory: ${{ matrix.project }}
