@@ -1,5 +1,9 @@
 # Laporan Jobsheet #14 — Deployment & Monitoring (campus_notify)
 
+> **Catatan:** salinan ini adalah laporan minggu 14 (basis project).
+> Laporan minggu 15 (Secure Mobile Development) ada di
+> `../README.md` + `../docs/` (threat model, security review, risk register).
+
 > Mata kuliah: Pemrograman Mobile · Minggu 14 · Project: `campus_notify`
 > (base: hasil Minggu 13 — pipeline CI hijau, versi `1.1.0+2`)
 > Fokus: **rilis beta nyata · distribusi · Crashlytics + Analytics ·
