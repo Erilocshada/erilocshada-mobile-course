@@ -39,11 +39,12 @@ void main() {
   // tidak bentrok dengan adb calls flutter tool seperti sampler detached.
   final memFile = File('$outDir/$label-meminfo.csv');
   Future<void> mem(String step) async {
-    final result = await Process.run(
-      'adb',
-      const ['shell', 'dumpsys', 'meminfo', 'com.example.campus_notify'],
-      stdoutEncoding: null,
-    );
+    final result = await Process.run('adb', const [
+      'shell',
+      'dumpsys',
+      'meminfo',
+      'com.example.campus_notify',
+    ], stdoutEncoding: null);
     final out = String.fromCharCodes(result.stdout as List<int>);
     final pss = RegExp(r'TOTAL PSS:\s+(\d+)').firstMatch(out)?.group(1) ?? 'NA';
     await memFile.parent.create(recursive: true);
