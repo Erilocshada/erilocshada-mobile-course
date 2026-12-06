@@ -46,6 +46,10 @@ dev_dependencies:
   flutter_test:
     sdk: flutter
 
+  # Jobsheet 12: pengujian integrasi alur utama di perangkat asli.
+  integration_test:
+    sdk: flutter
+
   # Harness profiling minggu 11: flutter drive --profile + TimelineSummary.
   flutter_driver:
     sdk: flutter
