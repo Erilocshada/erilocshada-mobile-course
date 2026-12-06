@@ -1,0 +1,101 @@
+name: Flutter CI
+
+# Jobsheet 13 — CI/CD untuk campus_notify.
+# Job 1 (verify-build): format, analyze, unit test, release build, artefak.
+# Job 2 (integration): flutter test integration_test di Android emulator.
+# Catatan jobsheet: file workflow harus di `.github/workflows/` root repo —
+# repo ini monorepo per minggu, jadi workflow root memakai working-directory.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PROJECT_DIR: 13-week-13-ci-cd-automation/campus_notify
+
+jobs:
+  verify-build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ${{ env.PROJECT_DIR }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Check formatting
+        run: dart format --output=none --set-exit-if-changed .
+
+      # --no-fatal-infos: SDK 3.50.2 menjadikan info depredasi material.dart
+      # fatal di SEMUA project kursus (bukan regresi kode kita). Warning/error
+      # tetap memblokir. Alasan: README minggu 11 dan laporan minggu 12.
+      - name: Analyze
+        run: flutter analyze --no-fatal-infos
+
+      - name: Run unit + widget tests with coverage
+        run: flutter test --coverage
+
+      - name: Build APK
+        run: flutter build apk --release
+
+      - name: Build AAB
+        run: flutter build appbundle --release
+
+      # Artefak build (7 hari, cukup satu siklus review; lihat README).
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-builds
+          path: |
+            ${{ env.PROJECT_DIR }}/build/app/outputs/flutter-apk/app-release.apk
+            ${{ env.PROJECT_DIR }}/build/app/outputs/bundle/release/app-release.aab
+          if-no-files-found: error
+          retention-days: 7
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: coverage
+          path: ${{ env.PROJECT_DIR }}/coverage/lcov.info
+          retention-days: 7
+
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: ${{ env.PROJECT_DIR }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      # google_apis: image dengan Google APIs — app memanggil plugin
+      # Firebase, tanpa service ini init bisa menggantung.
+      - name: Integration test on emulator
+        uses: reactive-circus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          arch: x86_64
+          target: google_apis
+          profile: pixel_5
+          working-directory: ${{ env.PROJECT_DIR }}
+          script: flutter pub get && flutter test integration_test
