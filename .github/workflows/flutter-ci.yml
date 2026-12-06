@@ -80,13 +80,16 @@ jobs:
 
   integration:
     name: Integration test (Android emulator)
-    # Runner Linux standar GitHub (image ubuntu-26.04) tidak menyediakan
-    # /dev/kvm — emulator modern menolak -accel off (percobaan pertama gagal
-    # dengan "hardware CPU accelerator required"). macOS arm64 punya
-    # accelerasi hardware (Apple Hypervisor Framework) untuk image arm64;
-    # repo publik = menit macOS gratis sesuai tabel GitHub runners.
-    runs-on: macos-latest
-    timeout-minutes: 60
+    # Fakta runner GitHub dari percobaan nyata (run #47630624172,
+    # #47631829487): ubuntu standar tidak punya /dev/kvm (emulator modern
+    # menolak -accel off); macos-latest adalah VM Apple Silicon TANPA
+    # nested virtualization — QEMU gagal dengan "HVF error: HV_UNSUPPORTED".
+    # Sisa opsi runner hosted: TCG software emulation eksplisit — lambat
+    # (boot bisa puluhan menit) tapi tidak butuh accelerator.
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    env:
+      ANDROID_I_WANT_MY_TCG: "yes"
     defaults:
       run:
         working-directory: 13-week-13-ci-cd-automation/campus_notify
@@ -98,15 +101,17 @@ jobs:
           cache: true
 
       # jobsheet menuliskan `-d R5CT90XXWV` (serial perangkat contoh);
-      # runner CI tidak punya perangkat fisik -> emulator. google_apis +
-      # arm64-v8a: accelerasi hardware di Apple Silicon; app memanggil
-      # plugin Firebase sehingga image tanpa Google APIs bisa menggantung.
+      # runner CI tidak punya perangkat fisik -> emulator. google_apis:
+      # app memanggil plugin Firebase sehingga image tanpa Google APIs
+      # bisa menggantung. Boot timeout dinaikkan untuk TCG.
       - name: Integration test on emulator
         uses: ReactiveCircus/android-emulator-runner@v2
         with:
-          api-level: 33
-          arch: arm64-v8a
+          api-level: 30
+          arch: x86_64
           target: google_apis
           profile: pixel_5
+          cores: 2
+          emulator-boot-timeout: 2400
           working-directory: 13-week-13-ci-cd-automation/campus_notify
           script: flutter test integration_test
