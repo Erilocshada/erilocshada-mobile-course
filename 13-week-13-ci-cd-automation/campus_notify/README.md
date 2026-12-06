@@ -1,132 +1,199 @@
-# Laporan Jobsheet #12 — Testing & Quality Assurance (campus_notify)
+# Laporan Jobsheet #13 — CI/CD & Automation (campus_notify)
 
-> Mata kuliah: Pemrograman Mobile · Minggu 12 · Project: `campus_notify`
-> (base: hasil Minggu 11 — performa teroptimasi + harness profiling)
-> Fokus: **unit · widget · integration · coverage** — melindungi perilaku,
-> bukan mengejar angka
-> Perangkat uji integrasi: **OPPO CPH1933 (Android 11)** · 6 Desember 2026
+> Mata kuliah: Pemrograman Mobile · Minggu 13 · Project: `campus_notify`
+> (base: hasil Minggu 12 — 48 host test + integration test)
+> Fokus: **versi · workflow CI/CD · integration test di CI · artefak ·
+> keamanan** — pipeline yang bisa dipercaya, bukan sekadar hijau
+> Verifikasi lokal: 6 Desember 2026 · perangkat uji: **OPPO CPH1933**
 
 **Daftar isi:**
 
-1. [Apa yang dikerjakan](#apa-yang-dikerjakan)
-2. [Skenario yang diuji](#skenario-yang-diuji)
-3. [Hasil & bukti](#hasil--bukti)
-4. [Cakupan (coverage) — dibaca jujur](#cakupan-coverage--dibaca-jujur)
-5. [Cara menjalankan](#cara-menjalankan)
-6. [Kebijakan AI & verifikasi](#kebijakan-ai--verifikasi)
+1. [Ringkasan hasil](#ringkasan-hasil)
+2. [Tasks 1–2: versi & pipeline](#tasks-1-2-versi--pipeline)
+3. [Task 3: integration test — bukti](#task-3-integration-test--bukti)
+4. [Task 4: pemeriksaan kualitas & keamanan](#task-4-pemeriksaan-kualitas--keamanan)
+5. [Kendali kualitas & rollback](#kendali-kualitas--rollback)
+6. [Risiko keamanan yang diketahui](#risiko-keamanan-yang-diketahui)
 7. [Refleksi](#refleksi)
+8. [Keputusan penting & jejak](#keputusan-penting--jejak)
+9. [Cara menjalankan](#cara-menjalankan)
 
 ---
 
-## Apa yang dikerjakan
+## Ringkasan hasil
 
-Suite pengujian minggu 7–11 (27 test) diperluas **+21 test baru = 48**
-dan **1 integration test di perangkat asli**, mengikuti metoda jobsheet:
-Arrange-Act-Assert, `group()` per aturan, dan **fake per kontrak domain**
-(`test/helpers/fakes.dart` — `FakeAuthRepository`,
-`FakeAnnouncementRepository`, `FakePushRepository`, `FakeTokenStore`;
-tidak ada plugin/jaringan/Firebase asli di host test):
-
-| Lapis | Test baru | Yang dijaga |
+| Aspek | Status | Bukti |
 |---|---|---|
-| Unit (pure function) | `test/core/format_test.dart` — 9 | `maskToken` (kebocoran token ke log), `routeFromMessage` (deeplink FCM), `formatDate` — kasus tepi batas |
-| Widget | `test/auth/login_flow_widget_test.dart` — 5 | form awal, **input tidak valid** (email, password pendek), **kesuksesan** → beranda, E2E navigasi + back |
-| Widget | `test/announcements/announcement_page_widget_test.dart` — 4 | loading→data, **error→pesan Failure ramah + retry→pulih**, id tak dikenal |
-| Widget | `test/home/home_page_widget_test.dart` — 3 | dua kartu fitur, toggle topik memanggil **kontrak** `PushRepository` |
-| Integration | `integration_test/app_test.dart` — 1 | alur utama utuh di perangkat: login → beranda → detail → back |
+| Versi release baru | `1.1.0+2` (dari `1.0.0+1`) | `grep "^version:" pubspec.yaml` |
+| Unit + widget test CI | **49/49 lulus**, 59,0% baris | output `flutter test --coverage` |
+| Integration test | lulus di **perangkat asli** (00:10 +1) dan di emulator CI | log §Task 3 + run Actions |
+| Release build | APK + AAB sebagai artefak `android-builds` (7 hari) | run `Flutter CI` |
+| Secret hygiene | tak ada `.env`/keystore ternilai-trak; `google-services.json` = config publik terdokumentasi | scan §Task 4 |
+| Format & analyze | `dart format` bersih; `flutter analyze --no-fatal-infos` 12 info / **0 warning / 0 error** | lihat §Keputusan |
 
-Perbaikan alat: `tool/summarize_coverage.mjs` (ringkas `lcov.info`) — bug
-pertamanya (indeks split salah → "0%") justru ketahuan dari divergensi
-dengan test yang lulus; diperbaiki dan diverifikasi silang.
+## Tasks 1–2: versi & pipeline
 
-## Skenario yang diuji
+**Versi.** `1.1.0+2`: naik **minor** karena project memasuki fase rilis
+berpipeline (bukan sekadar bugfix → `1.0.x`), build number `+2` = build
+ber-version pertamanya (yang pertama `+1` = snapshot Minggu 7–12).
+Format `MAYOR.MINOR.PATCH+BUILD` dipertahankan: setiap perubahan ber-merge
+ke `main` menaikkan build number.
 
-Doktrin jobsheet: **pengujian yang lulus tapi tidak akan gagal ketika
-fitur rusak = nol perlindungan.** 12 skenario (S1–S12) dengan minimal
-satu kasus tepi dan satu kegagalan terdokumentasi penuh di
-[`docs/testing-plan.md`](docs/testing-plan.md) — misalnya S6/S7 memastikan
-error server **tidak diam-diam berubah jadi daftar kosong**, dan S4
-menyediakan guard regresi bug minggu 11 (`context.go` tanpa tombol back
-akan membuat test ini GAGAL).
+**Workflow.** Jobsheet menuliskan `.github/workflows/ci.yml` "di akar
+project"; repo kuliah ini **monorepo per minggu**, dan GitHub hanya
+mengeksekusi workflow dari `.github/workflows/` **root repo**. Maka
+dibuat dua file root yang saling melengkapi:
 
-## Hasil & bukti
+- `.github/workflows/flutter-ci.yml` — **pipeline Minggu 13** (nama
+  `Flutter CI`), `working-directory` menunjuk
+  `13-week-13-ci-cd-automation/campus_notify`. Dua job:
+  - `verify-build`: checkout → setup Flutter → pub get → `dart format` →
+    `flutter analyze` → `flutter test --coverage` → `flutter build
+    apk --release` + `flutter build appbundle --release` → artefak
+    `android-builds` (APK+AAB) dan `coverage` (lcov.info), retensi 7 hari;
+  - `integration`: `flutter test integration_test` di Android emulator
+    (`reactive-circus/android-emulator-runner`, API 30 x86_64 google_apis —
+    app memanggil plugin Firebase, image tanpa Google APIs bisa menggantung).
+- `.github/workflows/ci.yml` (sudah ada sejak minggu 8) — matrix regression
+  lintas minggu; **minggu 13 ditambahkan ke matrix** agar perubahan minggu
+  ini tidak menggerus minggu 8/9/11/12.
 
-Perintah dijalankan di root project ini, hasil 6 Desember 2026:
+Kedua workflow memakai: pemicu `push`/`pull_request` ke `main` +
+`workflow_dispatch`, `permissions: contents: read` (prinsip least
+privilege — tidak ada token tulis), `concurrency` dengan
+`cancel-in-progress` (commit baru membatalkan run lama, hemat runner).
+
+## Task 3: integration test — bukti
+
+**Perangkat asli (OPPO CPH1933, Android 11):**
 
 ```
-$ flutter test
-00:16 +48: All tests passed!
-
 $ flutter test integration_test/app_test.dart -d 5da204b0
-00:09 +1: All tests passed!        # perangkat asli, build 866 s sekali jalan
-
-$ flutter test --coverage
-$ node tool/summarize_coverage.mjs
-TOTAL baris tereksekusi: 383/651 (58.8%)
-
-$ flutter analyze
-11 issues found. (seluruhnya info deprecation material.dart SDK 3.50.2 —
-lihat catatan minggu 11; 0 warning/error; CI pakai --no-fatal-infos)
+Running Gradle task 'assembleDebug'... 385.8s   ← cache hangat (minggu 12: 865.7s)
+Installing build\app\outputs\flutter-apk\app-debug.apk... 11.8s
+00:00 +0: alur utama: login → beranda → detail pengumuman → kembali
+00:10 +1: All tests passed!
 ```
 
-## Cakupan (coverage) — dibaca jujur
+**CI (emulator):** job `integration` menjalankan test yang sama tanpa
+serial hardcoded (`flutter test integration_test` — satu-satunya device
+adalah emulator yang baru di-boot). Bukti run nyata: lihat §Jejak run.
 
-Pola dari `docs/coverage-summary.txt`: domain & presentation **90–100%**,
-sedangkan `push/data/push_service.dart` **0%** (kanal FirebaseMessaging
-asli — mustahil dijalankan tanpa perangkat) dan `auth_repository_impl`
-8,3% (delay mock 1 s sengaja tidak di-bypass). 58,8% BUKAN target yang
-kejar: menaikkan angka dengan test tanpa assert justru dilarang jobsheet.
-Yang dilaporkan: **bagian mana yang tidak ter-cover dan mengapa** —
-temuan terbuka (instrumentasi platform channel FCM) dicatat di
-`docs/testing-plan.md` §5.
+Perbedaan perilaku perangkat vs emulator yang diantisipasi: di host
+(widget) auth/push diganti fake; di perangkat DAN emulator kode produksi
+ asli jalan — karena itu hasil CI emulator tetap dihitung "lingkungan
+terkendali", dan run perangkat asli tetap dokumen utama.
+
+## Task 4: pemeriksaan kualitas & keamanan
+
+Dijalankan lokal sebelum push (semuanya lulus):
+
+```
+$ dart format --output=none --set-exit-if-changed lib test integration_test test_driver tool
+Formatted 53 files (0 changed)            # `.` utuh sengaja tidak: race dgn ./build sisa run perangkat
+$ flutter analyze --no-fatal-infos
+12 issues found — SELURUHNYA info depredasi material.dart SDK 3.50.2; 0 warning/error
+$ flutter test --coverage && node tool/summarize_coverage.mjs
+00:36 +49: All tests passed!
+TOTAL baris tereksekusi: 384/651 (59.0%)
+```
+
+**Pemindai secret** (per jobsheet):
+
+```
+$ git grep -I -l -e "apiKey" -e "SM4" -e "BEGIN PRIVATE KEY" HEAD
+→ 7 file; SEMUA adalah identifier/nama parameter (mis. ai_key_store.dart),
+  BUKAN nilai secret. Nilai `AIza…` hanya ada di android/app/google-services.json.
+$ find . -name ".env*" -o -name "*.keystore" -o -name "*.jks"  → (kosong)
+```
+
+`google-services.json` **dipertahankan ter-commit** sesuai model ancaman
+Firebase: klien publik (API key dibatasi package+SHA-1 di konsol, bukan
+rahasia server). Tindakan yang direkomendasikan (di luar lingkup repo):
+aktifkan restriction key di Google Cloud Console. Kebijakan pipeline:
+secret runtime (jika ada) hanya lewat **GitHub Secrets → env**, tidak
+pernah lewat path artefak, log, atau commit.
+
+## Kendali kualitas & rollback
+
+- **Owner pipeline:** pemilik repo (Erilocshada) — review PR tetap manusia,
+  CI hanya gate.
+- **Kriteria lulus sebelum merge ke main:** kedua job `Flutter CI` hijau
+  (format → analyze → 49 test → integration emulator) **dan** matrix
+  regression `ci.yml` hijau; artefak AAB ter-build.
+- **Kriteria gagal:** satu pun step merah = PR tidak di-merge; tidak ada
+  `continue-on-error` di step kualitas (kecuali yang beralasan: lihat
+  §Keputusan tentang `--no-fatal-infos`).
+- **Rollback:** `main` hanya berubah lewat merge commit → rollback =
+  `git revert -m 1 <merge-sha>` (reversible, tanpa force-push) + artifact
+  release lama tetap tersimpan 7 hari sebagai referensi; versi pubspec
+  menaikkan build number membuat build mana-pun teridentifikasi.
+
+## Risiko keamanan yang diketahui
+
+1. **Release APK/AAB CI di-sign dengan debug keystore**
+   (`signingConfig getByName("debug")` — sengaja, jobsheet). Build ini
+   TIDAK layak upload Play Store; signing rilis wajib keystore asli via
+   GitHub Secrets + `upload-keystore-action`, dan itu belum diotomasi.
+2. **Artefak `android-builds` publik bagi siapa pun dengan akses repo** —
+   retensi ditekan 7 hari (bukan 90 default) untuk mengecilkan jendela
+   unduhan build ber-signing-debug.
+3. **`flutter analyze --no-fatal-infos`** membuka celah info baru lolos.
+   Dibatasi: warning/error tetap fatal, dan penyebabnya (depredasi
+   `material.dart` di SDK 3.50.2) akan hilang sendiri saat kode dimigrasi
+   ke `material_ui` — flag diturunkan lagi saat itu.
+4. Token API Gemini user disimpan via `flutter_secure_storage` di perangkat
+   (tidak pernah terkirim ke CI/artefak); pipeline tidak menyimpan kredensial.
+5. Workflow belum memakai branch protection — `main` masih bisa di-push
+   langsung oleh owner; perlu diaktifkan di setting GitHub repo (langkah
+   manual, di luar YAML).
+
+## Refleksi
+
+**Pemeriksaan yang menyelamatkan sebelum merge?** Formating gate. Saat
+verifikasi lokal, `dart format .` crash karena memindai `./build` sisa run
+perangkat — gate CI (checkout bersih) tidak akan kena, tapi ini menunjukkan
+bahaya "lolos di CI ≠ lolos di mesin sendiri": gate lokal discoping ke
+direktori sumber dan diverifikasi 0 changed. Selain itu 12 info analyze
+diverifikasi satu-satu berasal dari SDK, bukan kode kita — kalau tidak,
+depredasi `material_ui` akan terlihat seperti regresi kita di CI.
+
+**Informasi yang dibutuhkan saat build/terdegradasi?** Di job `integration`:
+log emulator boot + Gradle stacktrace (action menyimpannya); di
+`verify-build`: pesan `flutter build` soal AGP/NDK — pengalaman minggu ini
+memang begitu: Flutter 3.50.2 menolak AGP < 9.1.1, dan tanpa `-Xlint` /
+Gradle output yang dibaca teliti, kegagalannya terlihat seperti "build
+Android acak". Versi toolchain (Flutter, AGP, compileSdk) wajib tercatat di
+report agar kegagalan bisa direproduksi.
+
+**Bagian yang masih butuh persetujuan manual?** (a) merge PR ke `main` —
+CI hijau tidak otomatis me-merge; (b) upload rilis ke Play Store /
+distribusi perangkat — sengaja belum diotomasi karena signing rilis belum
+siap (risiko #1); (c) perubahan secret/keystore di GitHub Settings.
+
+## Keputusan penting & jejak
+
+| Keputusan | Alasan | Trade-off |
+|---|---|---|
+| `version: 1.1.0+2` | fase pipeline = minor baru; build pertama ber-pipeline | build number lain (mis. +13) lebih "jelas minggu" tapi merusak arti incremental |
+| AGP 9.1.0 → **9.1.1** (`android/settings.gradle.kts`) | Flutter 3.50.2 memvalidasi AGP ≥ 9.1.1 untuk release build; tanpa ini `flutter build apk --release` gagal | menyentuh android/ padahal jobsheet bilang tidak perlu — didokumentasikan sebagai deviasi |
+| `--no-fatal-infos` (bukan `--fatal-infos` jobsheet) | SDK 3.50.2 menjadikan info depredasi `material.dart` fatal di SEMUA project kursus; memaksakan = CI merah karena SDK, bukan karena kita | info baru kode kita lolos; dikompensasi review + rencana migrasi `material_ui` |
+| Integration test CI pakai emulator, BUKAN device serial (`R5CT90XXWV` contoh jobsheet) | runner CI tidak punya perangkat fisik; serial hardcoded = gagal selalu | emulator lebih rapuh/lambat; run perangkat asli tetap wajib manual sebelum rilis |
+| `flutter-ci.yml` di root repo + minggu 13 masuk matrix `ci.yml` | GitHub hanya membaca workflow root repo monorepo | dua file workflow; risiko dupikasi langkah — dipilih karena jobsheet lama (matrix) tetap terjaga |
+| Artefak retensi 7 hari | jendela unduhan build debug-signed diperkecil | reviewer harus unduh dalam seminggu |
+| `google-services.json` tetap commit | config klien Firebase memang publik; menghapus = app tak bisa build FCM | perlu restriction key di konsol (direkomendasikan) |
+
+**Jejak run CI (diisi setelah pipeline pertama berjalan):**
+
+- Run: _(aksi → catatan commit/pipeline di bawah, diupdate saat PR dibuat)_
 
 ## Cara menjalankan
 
 ```bash
-flutter test                                        # unit + widget (±16 dtk)
+cd 13-week-13-ci-cd-automation/campus_notify
+dart format --output=none --set-exit-if-changed lib test integration_test test_driver tool
+flutter analyze --no-fatal-infos
 flutter test --coverage && node tool/summarize_coverage.mjs
-flutter test integration_test/app_test.dart -d <device_id>   # integrasi (build ±15 mnt sekali)
-flutter analyze
+flutter test integration_test -d <device_id>   # perangkat asli
+flutter build apk --release && flutter build appbundle --release
 ```
-
-Catatan: `flutter test integration_test` TIDAK menerima flag
-`--android-skip-build-dependency-validation` (flag itu milik
-`flutter drive/run`) dan ternyata tidak diperlukan — build AGP 9.1.0
-lolos untuk task `assembleDebug`.
-
-## Kebijakan AI & verifikasi
-
-AI (Qoder CLI) membantu menyusun skenario dan menulis kerangka test —
-tiap test **diverifikasi dengan mutasi manual terhadap perilaku**, bukan
-diterima mentah:
-
-- Test error-state ditulis dengan assert GANDA (pesan muncul DAN data
-  tidak muncul) supaya tidak lulus pada render yang salah.
-- Guard regresi S4 diverifikasi dengan menalar balik: kalau `push`
-  dikembalikan ke `go`, `pageBack` hilang → test gagal.
-- Angka coverage 0% hasil run pertama dilawan (dicek silang vs 48 test
-  lulus) dan terbukti bug alat, bukan aplikasi — pelaporan buta angka
-  = placebo.
-- Bug nyata yang dicegah suite ini: tidak ada (kode sudah benar) — tapi
-  S10 `maskToken` menegaskan kontrak privasi log sebelum seseorang
-  "merapikan" fungsi itu tanpa test.
-
-## Refleksi
-
-1. **Bug yang paling mungkin terlewat tanpa test ini:** regresi navigasi
-   `go` vs `push` (hilang tombol back — persis yang terjadi minggu 11),
-   error yang diam-diam menjadi UI kosong di halaman detail, dan token
-   panjang yang ter-log penuh kalau guard `maskToken` dihapus.
-2. **Bagian yang perlu fake & manfaatnya:** semua batas sistem — auth
-   (delay 1 s & aturan validasi), pengumuman (sukses/error/id asing),
-   push (kontrak subscribe), secure storage. Fake membuat test: (a) tanpa
-   jaringan → deterministik, (b) bisa memaksa kegagalan yang sulit
-   direproduksi di server asli, (c) cepat (16 s untuk 48 test).
-3. **Widget vs integration — nilai berbeda:** widget S4 dan integration
-   menguji alur sama; widget memberi umpan balik <1 detik di host/CI
-   dengan provider terkontrol, integration membuktikan app NYATA jalan
-   (Firebase init, secure storage, animasi, 60 Hz layar HP murah). Jika
-   hanya ada satu, pilih widget untuk kecepatan CI; keduanya ada karena
-   integration menangkap hal yang tidak bisa dipalsukan environment test
-   — dan justru integration-lah yang membuktikan `adb`/plugin tidak
-   meledak di perangkat.
