@@ -96,7 +96,7 @@ jobs:
       # runner CI tidak punya perangkat fisik -> emulator via action pihak
       # ketiga. google_apis dipakai karena app menginisialisasi Firebase.
       - name: Integration test on emulator
-        uses: reactive-circus/android-emulator-runner@v2
+        uses: ReactiveCircus/android-emulator-runner@v2
         with:
           api-level: 30
           arch: x86_64

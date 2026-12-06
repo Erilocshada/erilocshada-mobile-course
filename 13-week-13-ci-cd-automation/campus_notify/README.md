@@ -52,7 +52,7 @@ dibuat dua file root yang saling melengkapi:
     apk --release` + `flutter build appbundle --release` → artefak
     `android-builds` (APK+AAB) dan `coverage` (lcov.info), retensi 7 hari;
   - `integration`: `flutter test integration_test` di Android emulator
-    (`reactive-circus/android-emulator-runner`, API 30 x86_64 google_apis —
+    (`ReactiveCircus/android-emulator-runner`, API 30 x86_64 google_apis —
     app memanggil plugin Firebase, image tanpa Google APIs bisa menggantung).
 - `.github/workflows/ci.yml` (sudah ada sejak minggu 8) — matrix regression
   lintas minggu; **minggu 13 ditambahkan ke matrix** agar perubahan minggu
