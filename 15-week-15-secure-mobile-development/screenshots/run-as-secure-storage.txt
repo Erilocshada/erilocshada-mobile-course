@@ -1,0 +1,32 @@
+# Demo run-as — build DEBUG di OPPO CPH1933 (jobsheet 15 §Demo penyimpanan)
+# 2026-12-06. Nilai token/email pada output adalah akun DEMO kursus, bukan PII asli.
+
+$ adb shell run-as com.example.campus_notify ls /data/data/com.example.campus_notify/shared_prefs
+FlutterSecureKeyStorage.xml
+FlutterSecureStorage.xml
+FlutterSecureStorageConfiguration:FlutterSecureStorage.xml
+com.google.android.gms.appid.xml
+com.google.android.gms.measurement.prefs.xml
+com.google.firebase.crashlytics.xml
+com.google.firebase.messaging.xml
+io.flutter.firebase.messaging.callback.xml
+notification_plugin_cache.xml
+# (tidak ada FlutterSharedPreferences.xml — aplikasi tidak memakai
+#  SharedPreferences biasa; semua rahasia lewat secure storage)
+
+$ adb shell run-as com.example.campus_notify cat shared_prefs/FlutterSecureStorage.xml
+<?xml version='1.0' encoding='utf-8' standalone='yes' ?>
+<map>
+    <string name="VGhpcyBpcyB0aGUgcHJlZml4IGZvciBhIHNlY3VyZSBzdG9yYWdlCg_fcm_device_token">lPl7Ci6+K2Is10387eYbmIwQVMsBoe3YKeVwzx+HVOMWvFFDGNSP9rVM5gKnW+TNr7X5SLSbHlOg...==</string>
+    <string name="VGhpcyBpcyB0aGUgcHJlZml4IGZvciBhIHNlY3VyZSBzdG9yYWdlCg_refresh_token">nHzxQZgvoTTqUZX4ZlOozHGDqNYG/sczZSXrMJuD+5ZBdXNsxRDqGB4fQnkzVx5gD5HyStvx8+I=</string>
+    <string name="VGhpcyBpcyB0aGUgcHJlZml4IGZvciBhIHNlY3VyZSBzdG9yYWdlCg_access_token">NdQVeNGShUO4yDeWnGKehUO3VA+FVbxIRKH5Y2XDUQ/QE5oDh73h/6/G1WLNoryASbU1061Zrg==</string>
+</map>
+# SELURUH nilai = ciphertext (EncryptedSharedPreferences; nama key = base64
+# prefix "This is the prefix for a secure storage"). Tidak ada plaintext.
+
+$ adb shell run-as com.example.campus_notify grep -rl 'access-token-' shared_prefs files app_flutter no_backup databases
+rc=1   # TIDAK ADA satu pun file berisi token plaintext di seluruh data dir
+
+# Pembanding negatif (build RELEASE ter-obfuscasi, sebelum install debug):
+$ adb shell run-as com.example.campus_notify ls
+run-as: package not debuggable: com.example.campus_notify

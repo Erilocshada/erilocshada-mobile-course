@@ -1,0 +1,14 @@
+# Logcat build release TER-OBFUSCASI di OPPO CPH1933 — proses aplikasi pid 29694 saja
+# Tidak ada satu pun baris log aplikasi (safeLog hanya aktif di debug — SEC-003).
+
+## Capture 1 (19:12, golden path tap pengumuman):
+12-06 19:15:37.616 29694 29694 D ViewRootImpl: enqueueInputEventMotionEvent { action=ACTION_DOWN, actionButton=0, id[0]=0, x[0]=360.0, y[0]=827.0, toolType[0]=TOOL_TYPE_UNKNOWN, buttonState=0, classification=NONE, metaState=0, flags=0x2, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=25416138, downTime=25416138, deviceId=-1, source=0x1002, displayId=0 }
+12-06 19:15:37.616 29694 29694 D ViewRootImpl[MainActivity]: processMotionEvent MotionEvent { action=ACTION_DOWN, actionButton=0, id[0]=0, x[0]=360.0, y[0]=827.0, toolType[0]=TOOL_TYPE_UNKNOWN, buttonState=0, classification=NONE, metaState=0, flags=0x2, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=25416138, downTime=25416138, deviceId=-1, source=0x1002, displayId=0 }
+12-06 19:15:37.630 29694 29694 D ViewRootImpl[MainActivity]: dispatchPointerEvent handled=true, event=MotionEvent { action=ACTION_DOWN, actionButton=0, id[0]=0, x[0]=360.0, y[0]=827.0, toolType[0]=TOOL_TYPE_UNKNOWN, buttonState=0, classification=NONE, metaState=0, flags=0x2, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=25416138, downTime=25416138, deviceId=-1, source=0x1002, displayId=0 }
+12-06 19:15:37.632 29694 29694 D ViewRootImpl[MainActivity]: processMotionEvent MotionEvent { action=ACTION_UP, actionButton=0, id[0]=0, x[0]=360.0, y[0]=827.0, toolType[0]=TOOL_TYPE_UNKNOWN, buttonState=0, classification=NONE, metaState=0, flags=0x2, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=25416138, downTime=25416138, deviceId=-1, source=0x1002, displayId=0 }
+12-06 19:15:37.637 29694 29694 D ViewRootImpl[MainActivity]: dispatchPointerEvent handled=true, event=MotionEvent { action=ACTION_UP, actionButton=0, id[0]=0, x[0]=360.0, y[0]=827.0, toolType[0]=TOOL_TYPE_UNKNOWN, buttonState=0, classification=NONE, metaState=0, flags=0x2, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=25416138, downTime=25416138, deviceId=-1, source=0x1002, displayId=0 }
+12-06 19:15:37.705 29694 29694 E Parcel  : Reading a NULL string not supported here.
+
+12-06 19:12:24.140 29694 29775 I TRuntime.CctTransportBackend: Making request to: https://firebaselogging-pa.googleapis.
+12-06 19:12:27.409 29694 29775 I TRuntime.CctTransportBackend: Status Code: 200
+# (baris dipotong pd 120 karakter saat penangkapan; upload event Analytics dr build obfuscated)
