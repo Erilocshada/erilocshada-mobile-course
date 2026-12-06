@@ -69,6 +69,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
               const SizedBox(height: 32),
 
               TextField(
+                key: const ValueKey('login-email'),
                 controller: _emailController,
                 keyboardType: TextInputType.emailAddress,
                 decoration: const InputDecoration(
@@ -81,6 +82,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
               const SizedBox(height: 16),
 
               TextField(
+                key: const ValueKey('login-password'),
                 controller: _passwordController,
                 obscureText: true,
                 decoration: const InputDecoration(
@@ -93,6 +95,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
               const SizedBox(height: 24),
 
               SizedBox(
+                key: const ValueKey('login-submit'),
                 width: double.infinity,
                 height: 50,
                 child: ElevatedButton(

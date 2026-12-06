@@ -193,6 +193,7 @@ class _InputBar extends StatelessWidget {
           children: [
             Expanded(
               child: TextField(
+                key: const ValueKey('chat-input'),
                 controller: controller,
                 enabled: enabled,
                 textInputAction: TextInputAction.send,
@@ -206,6 +207,7 @@ class _InputBar extends StatelessWidget {
             ),
             const SizedBox(width: 8),
             IconButton.filled(
+              key: const ValueKey('chat-send'),
               onPressed: enabled ? onSend : null,
               icon: const Icon(Icons.send),
             ),

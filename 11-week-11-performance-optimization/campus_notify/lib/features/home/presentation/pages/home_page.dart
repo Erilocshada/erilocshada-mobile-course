@@ -59,6 +59,7 @@ class _HomePageState extends ConsumerState<HomePage> {
 
               // Card Pengumuman
               Card(
+                key: const ValueKey('home-announcement'),
                 child: ListTile(
                   leading: const Icon(Icons.campaign),
                   title: const Text('Pengumuman Kampus'),
@@ -76,6 +77,7 @@ class _HomePageState extends ConsumerState<HomePage> {
 
               // Card Asisten AI (fitur minggu 10)
               Card(
+                key: const ValueKey('home-ai'),
                 child: ListTile(
                   leading: const Icon(Icons.smart_toy),
                   title: const Text('Asisten AI Kampus'),
