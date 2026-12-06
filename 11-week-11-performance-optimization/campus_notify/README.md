@@ -8,12 +8,13 @@
 **Daftar isi:**
 
 1. [Apa yang dikerjakan](#apa-yang-dikerjakan)
-2. [Harness profiling](#harness-profiling)
-3. [Hasil & keputusan](#hasil--keputusan)
-4. [Hasil screenshot di perangkat asli](#hasil-screenshot-di-perangkat-asli)
-5. [Bukti mesin hijau](#bukti-mesin-hijau)
-6. [Kebijakan AI & verifikasi](#kebijakan-ai--verifikasi)
-7. [Refleksi](#refleksi)
+2. [Langkah pengerjaan (rinci)](#langkah-pengerjaan-rinci)
+3. [Harness profiling](#harness-profiling)
+4. [Hasil & keputusan](#hasil--keputusan)
+5. [Hasil screenshot di perangkat asli](#hasil-screenshot-di-perangkat-asli)
+6. [Bukti mesin hijau](#bukti-mesin-hijau)
+7. [Kebijakan AI & verifikasi](#kebijakan-ai--verifikasi)
+8. [Refleksi](#refleksi)
 
 ---
 
@@ -37,6 +38,80 @@ Optimasi performa atas project Minggu 7–10 dengan **5 teknik** dari codelab
    codelab).
 5. **`select(isLoading)`** di `LoginPage` — form tidak rebuild saat loading
    on/off.
+
+## Langkah pengerjaan (rinci)
+
+Urutan kerja minggu ini mengikuti alur **profil → identifikasi → optimasi →
+verifikasi**; tiap tahap tercatat sebagai commit pada branch
+`feat/week11-performance-optimization`.
+
+### 1. Persiapan basis (commit `a40b7d0`, `017864a`)
+
+- Snapshot `campus_notify` hasil Minggu 10 (Clean Architecture + auth/FCM +
+  chat AI) sebagai titik awal.
+- `dart format` murni tanpa perubahan perilaku, supaya diff optimasi nanti
+  bersih dan mudah dipisah dari perubahan gaya kode.
+
+### 2. Membangun harness profiling (commit `d05a620`, `2df5067`, `ea1fe0b`)
+
+- `test_driver/app.dart` + `test_driver/perf_scenario_test.dart`: skenario
+  otomatis yang jalan dengan `flutter drive --profile` (mode profil — angka
+  debug tidak bermakna untuk pengukuran frame).
+- `tool/summarize_perf.mjs`: membaca timeline frame dari VM Service,
+  menghitung build/raster p50/p90/p99/terburuk, jumlah frame lewat budget
+  16,67 ms, dan mencetak grafik frame PNG.
+- **Bug harness yang justru menemukan bug app**: skenario navigasi
+  daftar↔detail hang karena kartu beranda memakai `context.go` (mengganti
+  halaman, detail tidak punya tombol back). Diperbaiki ke `context.push`
+  (commit `2df5067`) — ini perbaikan prasyarat harness sekaligus temuan UX.
+- Ditambahkan pengukuran kedua & ketiga di luar timeline: **durasi transisi**
+  (stopwatch host-side per langkah) dan **PSS memori** (`dumpsys meminfo`)
+  di 5 checkpoint. Screenshot langkah lewat `adb screencap` karena API
+  screenshot driver rusak di perangkat ini (`Invalid image dimensions`).
+
+### 3. Profil baseline & identifikasi hambatan (commit `bada8e9`)
+
+- 3 sampel `before` dengan HP pada kondisi berbeda (dingin/hangat) →
+  terungkap variansi ±3× karena termal, yang mengubah seluruh strategi
+  verifikasi (lihat §Harness profiling).
+- Analisis kode terhadap hasil profiling → 5 temuan, ditulis di
+  [`docs/performance-findings.md`](docs/performance-findings.md):
+  (1) `ChatPage` watch seluruh `AiChatState`; (2) `setState` di akar
+  `HomePage`; (3) detail pengumuman di-fetch ulang setiap navigasi tanpa
+  cache; (4) `LoginPage` watch seluruh `AuthState`; (5) closure baru di
+  `build` (minor).
+
+### 4. Menerapkan 5 optimasi (commit `7bd40ed`)
+
+| # | Perubahan | File | Efek yang diharapkan |
+|---|---|---|---|
+| 1 | `select` per bidang + pecah `ChatPage` jadi `_ApiKeyBanner`, `_MessageList`, `_InputBar` | `lib/features/ai_chat/presentation/pages/chat_page.dart` | Toggle `isSending` hanya rebuild subtree yang membutuhkannya, bukan banner + ListView + input bar sekaligus |
+| 2 | `RepaintBoundary` membungkus `ListView` pesan | `chat_page.dart` | Bubble statis tidak ikut ter-repaint tiap frame spinner |
+| 3 | Switch topik diekstrak jadi `_TopicSubscriptionTile` dengan state lokal | `lib/features/home/presentation/pages/home_page.dart` | `setState` pindah dari akar halaman ke tile saja |
+| 4 | Repository cache-first: id yang sudah pernah diambil dilayani dari cache tanpa delay "jaringan" | `lib/features/announcements/data/repositories/announcement_repository_impl.dart` | 3× navigasi bolak-balik tidak lagi 3× fetch identik |
+| 5 | `select(isLoading)` pada form login | `lib/features/auth/presentation/pages/login_page.dart` | Loading on/off tidak me-rebuild `TextField` |
+
+### 5. Bukti deterministik + gate verifikasi (commit `e4abdf6`)
+
+- `test/announcements/announcement_cache_test.dart` (3 test baru): fetch
+  kedua id sama selesai **< 100 ms** vs ±300 ms delay "jaringan" fetch
+  pertama; id tidak dikenal tetap gagal dengan benar — bukti cache bekerja
+  yang tidak bergantung kondisi HP.
+- `tool/verify_perf.mjs`: membaca ulang semua artefak `docs/profiling/`,
+  mencetak tabel median before vs after, lalu menilai 4 gate PASS/FAIL
+  (kecukupan sampel, memori tanpa tren naik, durasi langkah tanpa regresi,
+  ada sampel after tanpa jank berat) dengan exit code.
+
+### 6. Sampel after, laporan final & CI (commit `be235b0`, `96cacb3`, `7bf750e`)
+
+- 3 sampel `after` dengan skenario identik + pendinginan antar-sampel;
+  total **6 sampel** dengan artefak lengkap (`timeline_summary.json`,
+  `-steps.csv`, `-meminfo.csv`, grafik frame) di `docs/profiling/`.
+- Laporan [`docs/performance-report.md`](docs/performance-report.md) +
+  screenshot perangkat (`screenshots/week11/`).
+- CI: `flutter analyze --no-fatal-infos` (Flutter SDK 3.50.2 baru membuat
+  info deprecation bersifat fatal — lihat §Hasil & keputusan), `dart format`
+  pada harness, matrix CI ikut `campus_notify` minggu 11.
 
 ## Harness profiling
 
@@ -90,13 +165,78 @@ perbandingan median), bukan satu angka tunggal.
 
 ## Hasil screenshot di perangkat asli
 
-Semua dari **OPPO CPH1933 (Android 11)** via `adb screencap` —
-folder [`screenshots/week11/`](screenshots/week11/):
+Semua dari **OPPO CPH1933 (Android 11)** via `adb screencap`, diambil
+otomatis oleh harness pada tiap langkah skenario — jadi screenshot ini adalah
+bukti visual bahwa skenario profiling benar-benar berjalan di perangkat,
+bukan simulasi. Folder lengkap:
+[`screenshots/week11/`](screenshots/week11/) — 16 gambar (4 langkah ×
+sampel `before`, `after`, `after2`, `after3`). Di bawah ditampilkan pasangan
+`before` vs `after3` (dua sampel HP dingin yang sebanding).
 
-| File | Membuktikan |
+### Langkah 1 — Halaman login (awal skenario)
+
+Aplikasi fresh (baru di-install); skenario mengetik kredensial mock lalu
+menekan tombol masuk. Delay login 1 s disengaja oleh mock repository —
+dioptimasi lewat `select(isLoading)` (#5) agar toggle loading tidak
+me-rebuild form.
+
+| Sebelum (`before`) | Sesudah (`after3`) |
 |---|---|
-| `before-01-login.png` … `after-04-home-setelah-gc.png` | Langkah skenario profiling (login, beranda, chat terisi fallback, kembali setelah GC) — kondisi sebelum & sesudah optimasi |
-| `docs/profiling/before-frames.png`, `after3-frames.png` | Grafik waktu frame per sampel (pengganti Flame Chart DevTools, sumber data: timeline resmi Flutter engine) — dipilih sampel HP dingin agar sebanding |
+| ![login before](screenshots/week11/before-01-login.png) | ![login after3](screenshots/week11/after3-01-login.png) |
+
+### Langkah 2 — Beranda setelah login
+
+Beranda dengan dua kartu navigasi (`Pengumuman Kampus`, `Asisten AI
+Kampus`) dan switch topik. Inilah layar tempat optimasi #3 bekerja: sebelum,
+men-toggle switch memanggil `setState` di akar `HomePage` sehingga ikon 80px
++ 2 Card + seluruh teks ikut rebuild; sesudah, switch menjadi widget
+`_TopicSubscriptionTile` sendiri. Kartu juga sekarang `context.push` (fix
+`2df5067`) sehingga detail punya tombol back — prasyarat langkah navigasi
+3× berikut.
+
+| Sebelum (`before`) | Sesudah (`after3`) |
+|---|---|
+| ![home before](screenshots/week11/before-02-home.png) | ![home after3](screenshots/week11/after3-02-home.png) |
+
+### Langkah 3 — Chat AI terisi (3 pertanyaan, fallback lokal)
+
+Skenario mengirim `jadwal uts`, `beasiswa`, `perpustakaan` tanpa API key —
+jalur **fallback lokal** yang diuji (banner kuning "API key AI belum diatur"
++ badge "Mode offline" pada balasan). Daftar pesan memanjang + spinner
+`isSending` berulang = tempat optimasi #1 (`select` + pemecahan widget) dan
+#2 (`RepaintBoundary`) bekerja: bubble statis tidak ikut ter-rebuild/
+ter-repaint oleh spinner.
+
+| Sebelum (`before`) | Sesudah (`after3`) |
+|---|---|
+| ![chat before](screenshots/week11/before-03-chat-terisi.png) | ![chat after3](screenshots/week11/after3-03-chat-terisi.png) |
+
+### Langkah 4 — Kembali ke beranda setelah `forceGC`
+
+Checkpoint terakhir pengukuran PSS (memori). Beranda tampil normal setelah
+siklus berat (3× navigasi + chat + scroll cepat + GC) — tanpa leak,
+didukung angka PSS stabil 170–204 MB di semua checkpoint (§Hasil &
+keputusan). Detail pengumuman yang dibuka 3× pada langkah navigasi dilayani
+dari cache (optimasi #4).
+
+| Sebelum (`before`) | Sesudah (`after3`) |
+|---|---|
+| ![home gc before](screenshots/week11/before-04-home-setelah-gc.png) | ![home gc after3](screenshots/week11/after3-04-home-setelah-gc.png) |
+
+### Grafik frame per sampel (sumber: timeline resmi Flutter engine)
+
+Pengganti Flame Chart DevTools, dihasilkan `tool/summarize_perf.mjs` dari
+timeline VM Service. Kedua grafik adalah sampel HP **dingin** agar
+sebanding: `before` (0 frame build lewat budget) vs `after3` (2 jank build)
+— keduanya sehat; perbedaan besar antar-sampel lain disebabkan termal,
+bukan kode (lihat §Harness profiling).
+
+| `before` (baseline) | `after3` (teroptimasi) |
+|---|---|
+| ![frames before](docs/profiling/before-frames.png) | ![frames after3](docs/profiling/after3-frames.png) |
+
+Artefak mentah semua 6 sampel (timeline JSON, CSV durasi & PSS, log drive):
+[`docs/profiling/`](docs/profiling/).
 
 ## Bukti mesin hijau
 
