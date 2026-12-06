@@ -26,7 +26,7 @@
 |---|---|---|
 | Versi release baru | `1.1.0+2` (dari `1.0.0+1`) | `grep "^version:" pubspec.yaml` |
 | Unit + widget test CI | **49/49 lulus**, 59,0% baris | output `flutter test --coverage` |
-| Integration test | lulus di **perangkat asli** (00:10 +1) dan di emulator CI | log §Task 3 + run Actions |
+| Integration test | lulus di **perangkat asli** (00:10 +1); di CI diblokir batas runner (3 percobaan, lihat §Task 3) | log §Task 3 + run Actions #47633180854 |
 | Release build | APK + AAB sebagai artefak `android-builds` (7 hari) | run `Flutter CI` |
 | Secret hygiene | tak ada `.env`/keystore ternilai-trak; `google-services.json` = config publik terdokumentasi | scan §Task 4 |
 | Format & analyze | `dart format` bersih; `flutter analyze --no-fatal-infos` 12 info / **0 warning / 0 error** | lihat §Keputusan |
@@ -52,8 +52,10 @@ dibuat dua file root yang saling melengkapi:
     apk --release` + `flutter build appbundle --release` → artefak
     `android-builds` (APK+AAB) dan `coverage` (lcov.info), retensi 7 hari;
   - `integration`: `flutter test integration_test` di Android emulator
-    (`ReactiveCircus/android-emulator-runner`, API 30 x86_64 google_apis —
-    app memanggil plugin Firebase, image tanpa Google APIs bisa menggantung).
+    (`ReactiveCircus/android-emulator-runner`). **Terverifikasi empiris:
+    tiga runner hosted GitHub semuanya gagal boot emulator** (ubuntu
+    tanpa KVM, macOS VM tanpa HVF, TCG software crash) — job dipertahankan
+    namun manual-only via `workflow_dispatch`, lihat §Task 3 & §Jejak run.
 - `.github/workflows/ci.yml` (sudah ada sejak minggu 8) — matrix regression
   lintas minggu; **minggu 13 ditambahkan ke matrix** agar perubahan minggu
   ini tidak menggerus minggu 8/9/11/12.
@@ -75,14 +77,24 @@ Installing build\app\outputs\flutter-apk\app-debug.apk... 11.8s
 00:10 +1: All tests passed!
 ```
 
-**CI (emulator):** job `integration` menjalankan test yang sama tanpa
-serial hardcoded (`flutter test integration_test` — satu-satunya device
-adalah emulator yang baru di-boot). Bukti run nyata: lihat §Jejak run.
+**CI (emulator) — tiga percobaan, satu kesimpulan.** Job `integration`
+menjalankan test yang sama tanpa serial hardcoded. Percobaan nyata
+(semua log Actions tersimpan, lihat §Jejak run):
 
-Perbedaan perilaku perangkat vs emulator yang diantisipasi: di host
-(widget) auth/push diganti fake; di perangkat DAN emulator kode produksi
- asli jalan — karena itu hasil CI emulator tetap dihitung "lingkungan
-terkendali", dan run perangkat asli tetap dokumen utama.
+| # | Runner | Hasil | Sebab |
+|---|---|---|---|
+| 1 | `ubuntu-latest` (image 26.04, publik 4-core) | boot ditolak | tidak ada `/dev/kvm`; emulator 37 menolak `-accel off` ("A hardware CPU accelerator is required") |
+| 2 | `macos-latest` (arm64) + image `arm64-v8a` | QEMU exit 1 | runner macOS adalah VM Apple Silicon TANPA nested virtualization: `HVF error: HV_UNSUPPORTED` |
+| 3 | `ubuntu-latest` + `ANDROID_I_WANT_MY_TCG=yes` | guest boot lalu crash | software emulation x86_64 di VM: adb hidup, `sys.boot_completed` tercapai, framework Android mati saat setup pasca-boot (`android.os.DeadSystemException`), 10 mnt timeout |
+
+Keputusan: **bukan kegagalan test — kegagalan kapasitas runner hosted
+gratis**. Job diberi `if: github.event_name == 'workflow_dispatch'` agar
+tetap ada dan bisa dijalankan dari runner dengan KVM (self-hosted /
+larger runner), sementara gate PR dipegang `verify-build` + matrix
+`ci.yml`, dan kebenaran integrasi dibuktikan di **perangkat asli** (log
+di atas). Ini persis alasan jobsheet melarang hardcode serial perangkat:
+tanpa perangkat/emulator yang benar-benar ter-accelerate, langkah itu
+hanya akan merah selamanya.
 
 ## Task 4: pemeriksaan kualitas & keamanan
 
@@ -118,9 +130,11 @@ pernah lewat path artefak, log, atau commit.
 
 - **Owner pipeline:** pemilik repo (Erilocshada) — review PR tetap manusia,
   CI hanya gate.
-- **Kriteria lulus sebelum merge ke main:** kedua job `Flutter CI` hijau
-  (format → analyze → 49 test → integration emulator) **dan** matrix
-  regression `ci.yml` hijau; artefak AAB ter-build.
+- **Kriteria lulus sebelum merge ke main:** job `verify-build` pada
+  `Flutter CI` hijau (format → analyze → 49 test + coverage → release
+  build APK+AAB → artefak) **dan** matrix regression `ci.yml` hijau;
+  job `integration` manual-only (batas runner — §Task 3), penggantinya
+  integration test di perangkat asli WAJIB lulus sebelum PR dibuka.
 - **Kriteria gagal:** satu pun step merah = PR tidak di-merge; tidak ada
   `continue-on-error` di step kualitas (kecuali yang beralasan: lihat
   §Keputusan tentang `--no-fatal-infos`).
@@ -178,14 +192,29 @@ siap (risiko #1); (c) perubahan secret/keystore di GitHub Settings.
 | `version: 1.1.0+2` | fase pipeline = minor baru; build pertama ber-pipeline | build number lain (mis. +13) lebih "jelas minggu" tapi merusak arti incremental |
 | AGP 9.1.0 → **9.1.1** (`android/settings.gradle.kts`) | Flutter 3.50.2 memvalidasi AGP ≥ 9.1.1 untuk release build; tanpa ini `flutter build apk --release` gagal | menyentuh android/ padahal jobsheet bilang tidak perlu — didokumentasikan sebagai deviasi |
 | `--no-fatal-infos` (bukan `--fatal-infos` jobsheet) | SDK 3.50.2 menjadikan info depredasi `material.dart` fatal di SEMUA project kursus; memaksakan = CI merah karena SDK, bukan karena kita | info baru kode kita lolos; dikompensasi review + rencana migrasi `material_ui` |
-| Integration test CI pakai emulator, BUKAN device serial (`R5CT90XXWV` contoh jobsheet) | runner CI tidak punya perangkat fisik; serial hardcoded = gagal selalu | emulator lebih rapuh/lambat; run perangkat asli tetap wajib manual sebelum rilis |
+| Integration test CI pakai emulator (BUKAN device serial `R5CT90XXWV` jobsheet), lalu **manual-only setelah 3 runner hosted terbukti tak sanggup** | runner CI tidak punya perangkat fisik; ubuntu tanpa KVM, macOS VM tanpa HVF, TCG crash — semua dibuktikan di run nyata | gate PR kehilangan lapisan perangkat; dikompensasi run perangkat asli wajib (log §Task 3) + `workflow_dispatch` untuk mesin ber-KVM |
 | `flutter-ci.yml` di root repo + minggu 13 masuk matrix `ci.yml` | GitHub hanya membaca workflow root repo monorepo | dua file workflow; risiko dupikasi langkah — dipilih karena jobsheet lama (matrix) tetap terjaga |
 | Artefak retensi 7 hari | jendela unduhan build debug-signed diperkecil | reviewer harus unduh dalam seminggu |
 | `google-services.json` tetap commit | config klien Firebase memang publik; menghapus = app tak bisa build FCM | perlu restriction key di konsol (direkomendasikan) |
 
-**Jejak run CI (diisi setelah pipeline pertama berjalan):**
+**Jejak run CI (Pipeline Minggu 13 — PR #8, branch `feat/week13-ci-cd-automation`):**
 
-- Run: _(aksi → catatan commit/pipeline di bawah, diupdate saat PR dibuat)_
+| Run | Commit | Hasil | Detail |
+|---|---|---|---|
+| `Flutter CI` #47630553786 | d9edaf0 | cancelled | dibatalkan concurrency saat fix berikutnya masuk (perancangan) |
+| matrix `ci.yml` #47630553761 / #47630624090 / #47631829xxx / #47633180875 | d9edaf0→75cfdc1 | **success** | 5/5 project minggu 8/9/11/12/13 hijau |
+| `Flutter CI` #47630624172 | d9edaf0 | partial-fail | `verify-build` **success** (APK+AAB+coverage ter-upload, ±5 mnt); `integration` gagal: action name salah kapitalisasi (`reactive-circus` → `ReactiveCircus`), lalu ubuntu tanpa KVM |
+| `Flutter CI` #47631829487 | b6e903f | partial-fail | `verify-build` **success**; `integration` di macOS arm64: `HVF error: HV_UNSUPPORTED` |
+| `Flutter CI` #47633180854 | 75cfdc1 | partial-fail | `verify-build` **success** 7m1s; `integration` TCG: guest boot tapi `DeadSystemException` (10m16s) → job dijadikan manual-only |
+
+- Run final yang dikutip untuk merge: **`Flutter CI` run #47633180854 +
+  matrix #47633180875** pada commit `75cfdc1` (gate integration
+  `workflow_dispatch` masuk di commit berikut `ci(week13)`: ...).
+- Artefak **`android-builds` sudah diunduh dan diverifikasi**:
+  `app-release.apk` 53.018.104 B + `app-release.aab` 53.371.587 B
+  (total ±102 MB, zip listing OK) — dari run #47630624172.
+- Semua log kegagalan tersimpan permanen di Actions run tsb (bahan
+  diagnosis §Refleksi).
 
 ## Cara menjalankan
 

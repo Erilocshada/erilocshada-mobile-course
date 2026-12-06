@@ -80,12 +80,21 @@ jobs:
 
   integration:
     name: Integration test (Android emulator)
-    # Fakta runner GitHub dari percobaan nyata (run #47630624172,
-    # #47631829487): ubuntu standar tidak punya /dev/kvm (emulator modern
-    # menolak -accel off); macos-latest adalah VM Apple Silicon TANPA
-    # nested virtualization — QEMU gagal dengan "HVF error: HV_UNSUPPORTED".
-    # Sisa opsi runner hosted: TCG software emulation eksplisit — lambat
-    # (boot bisa puluhan menit) tapi tidak butuh accelerator.
+    # Hasil TIGA percobaan nyata di runner hosted GitHub (run #47630624172,
+    # #47631829487, #47633180854 — log terlampir di README §Jejak run):
+    #   1. ubuntu-latest standar: tidak ada /dev/kvm -> emulator 37 menolak
+    #      "-accel off" ("hardware CPU accelerator is required").
+    #   2. macos-latest (arm64): runner adalah VM Apple Silicon TANPA
+    #      nested virtualization -> "HVF error: HV_UNSUPPORTED", QEMU exit 1.
+    #   3. ubuntu-latest + ANDROID_I_WANT_MY_TCG: emulator boot sampai
+    #      adb hidup, lalu framework AndroidGuest crash (DeadSystemException)
+    #      — x86_64 murni-software di VM 2 core tidak stabil.
+    # Kesimpulan: integration test ANDROID butuh runner dengan KVM (larger
+    # runner Team/Enterprise, atau self-hosted). Job dipertahankan tetapi
+    # manual-only: `gh workflow run flutter-ci.yml` dari mesin/runner yang
+    # punya accelerator. Gate PR = verify-build + matrix ci.yml; kebenaran
+    # perangkat diverifikasi manual (OPPO CPH1933, lihat README).
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 75
     env:
