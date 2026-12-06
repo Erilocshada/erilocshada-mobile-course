@@ -206,10 +206,11 @@ siap (risiko #1); (c) perubahan secret/keystore di GitHub Settings.
 | `Flutter CI` #47630624172 | d9edaf0 | partial-fail | `verify-build` **success** (APK+AAB+coverage ter-upload, ±5 mnt); `integration` gagal: action name salah kapitalisasi (`reactive-circus` → `ReactiveCircus`), lalu ubuntu tanpa KVM |
 | `Flutter CI` #47631829487 | b6e903f | partial-fail | `verify-build` **success**; `integration` di macOS arm64: `HVF error: HV_UNSUPPORTED` |
 | `Flutter CI` #47633180854 | 75cfdc1 | partial-fail | `verify-build` **success** 7m1s; `integration` TCG: guest boot tapi `DeadSystemException` (10m16s) → job dijadikan manual-only |
+| **`Flutter CI` #47634395536 (final)** | **d5a6e93** | **success** | `verify-build` lulus 6m22s (artefak `android-builds` + `coverage`); `integration` **skipped** sesuai gate `workflow_dispatch`; matrix #47634395557 5/5 hijau |
 
-- Run final yang dikutip untuk merge: **`Flutter CI` run #47633180854 +
-  matrix #47633180875** pada commit `75cfdc1` (gate integration
-  `workflow_dispatch` masuk di commit berikut `ci(week13)`: ...).
+- Run final yang dikutip untuk merge: **`Flutter CI` #47634395536 +
+  matrix #47634395557** pada commit `d5a6e93` — seluruh checks PR #8
+  hijau/skipped, nol kegagalan.
 - Artefak **`android-builds` sudah diunduh dan diverifikasi**:
   `app-release.apk` 53.018.104 B + `app-release.aab` 53.371.587 B
   (total ±102 MB, zip listing OK) — dari run #47630624172.
