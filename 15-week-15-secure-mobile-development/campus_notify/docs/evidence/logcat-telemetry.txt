@@ -1,0 +1,25 @@
+# Logcat telemetry — OPPO CPH1933 (5da204b0), 2026-12-06
+# Build: beta 1.1.0+3 via Firebase App Distribution (release id 23mi5nm1v5l40)
+
+## Analytics — tap kartu "Pengumuman Kampus" di home (17:56:21.53)
+12-06 17:56:21.534 27285 27285 D ViewRootImpl[MainActivity]: dispatchPointerEvent handled=true, event=MotionEvent { action=DOWN, x[0]=360.0, y[0]=825.0 }
+12-06 17:56:21.580 10944 10944 D BoundBrokerSvc: onBind: Intent { act=com.google.android.gms.measurement.START pkg=com.google.android.gms }
+12-06 17:56:21.580 10944 10944 D BoundBrokerSvc: Loading bound service for intent: Intent { act=com.google.android.gms.measurement.START pkg=com.google.android.gms }
+12-06 17:56:31.650 10944 10944 D BoundBrokerSvc: onUnbind: Intent { act=com.google.android.gms.measurement.START pkg=com.google.android.gms }
+# 47 ms setelah tap: Google Play Services mengikat service measurement (jalur
+# FirebaseAnalytics.logEvent). DebugView aktif:
+#   adb shell getprop debug.firebase.analytics.app -> com.example.campus_notify
+
+## Crash terkendala — adb shell am crash com.example.campus_notify (17:56:54)
+12-06 17:56:54.234 27285 27285 E AndroidRuntime: FATAL EXCEPTION: main
+12-06 17:56:54.234 27285 27285 E AndroidRuntime: Process: com.example.campus_notify, PID: 27285
+12-06 17:56:54.234 27285 27285 E AndroidRuntime: android.app.RemoteServiceException: shell-induced crash
+12-06 17:56:54.234 27285 27285 E AndroidRuntime: 	at android.app.ActivityThread$H.handleMessage(ActivityThread.java:2247)
+
+## Sesi berikutnya — Crashlytics inisialisasi + upload laporan crash (17:56:57)
+12-06 17:56:57.619   862   862 D FirebaseSessions: Dependency to CRASHLYTICS added.
+12-06 17:56:57.679   862   862 I FirebaseCrashlytics: Initializing Firebase Crashlytics 20.1.1 for com.example.campus_notify
+12-06 17:56:57.694   862   862 D FirebaseSessions: Subscriber CRASHLYTICS registered.
+12-06 17:56:57.722   862   888 D FirebaseSessions: Notified CRASHLYTICS of new session 67e5ad311c7547109de3a771a02a16a0
+12-06 17:56:57.757   862   889 I FirebaseCrashlytics: Saved version control info
+12-06 17:56:58.351   862   917 I TRuntime.CctTransportBackend: Making request to: https://crashlyticsreports-pa.googleapis.com/v1/firelog/legacy/batchlog
