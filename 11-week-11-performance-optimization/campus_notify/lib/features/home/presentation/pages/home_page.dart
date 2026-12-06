@@ -66,7 +66,9 @@ class _HomePageState extends ConsumerState<HomePage> {
                   subtitle: const Text('Lihat pengumuman #1'),
                   trailing: const Icon(Icons.arrow_forward_ios),
                   onTap: () {
-                    context.go(
+                    // push (bukan go): halaman detail adalah sub-layar yang
+                    // harus punya back — skenario profiling bolak-balik daftar.
+                    context.push(
                       RoutePaths.pengumumanDetail.replaceFirst(':id', '1'),
                     );
                   },
@@ -84,7 +86,7 @@ class _HomePageState extends ConsumerState<HomePage> {
                   subtitle: const Text('Tanya jadwal, pengumuman, notifikasi'),
                   trailing: const Icon(Icons.arrow_forward_ios),
                   onTap: () {
-                    context.go(RoutePaths.aiChat);
+                    context.push(RoutePaths.aiChat);
                   },
                 ),
               ),
