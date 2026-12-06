@@ -15,13 +15,8 @@ class HomePage extends ConsumerStatefulWidget {
 }
 
 class _HomePageState extends ConsumerState<HomePage> {
-  bool _isSubscribed = true;
-
   @override
   Widget build(BuildContext context) {
-    // Hanya bergantung pada KONTRAK domain, bukan PushService/Firebase.
-    final pushRepository = ref.watch(pushRepositoryProvider);
-
     return Scaffold(
       appBar: AppBar(
         title: const Text('Campus Notify'),
@@ -93,47 +88,65 @@ class _HomePageState extends ConsumerState<HomePage> {
 
               const SizedBox(height: 16),
 
-              // Switch Topic Subscription ('pengumuman-kampus')
-              SwitchListTile(
-                title: const Text('Topik Pengumuman Kampus'),
-                subtitle: Text(
-                  _isSubscribed
-                      ? 'Terdaftar di topik pengumuman-kampus'
-                      : 'Tidak terdaftar',
-                ),
-                value: _isSubscribed,
-                onChanged: (value) async {
-                  setState(() {
-                    _isSubscribed = value;
-                  });
-
-                  if (value) {
-                    await pushRepository.subscribeTopic(PushTopics.kampus);
-                    if (context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('Berhasil subscribe pengumuman-kampus'),
-                        ),
-                      );
-                    }
-                  } else {
-                    await pushRepository.unsubscribeTopic(PushTopics.kampus);
-                    if (context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text(
-                            'Berhasil unsubscribe pengumuman-kampus',
-                          ),
-                        ),
-                      );
-                    }
-                  }
-                },
-              ),
+              // Switch Topic Subscription ('pengumuman-kampus') — widget
+              // terpisah (optimasi minggu 11): setState toggle hanya
+              // me-rebuild tile ini, bukan seluruh halaman.
+              const _TopicSubscriptionTile(),
             ],
           ),
         ),
       ),
+    );
+  }
+}
+
+class _TopicSubscriptionTile extends ConsumerStatefulWidget {
+  const _TopicSubscriptionTile();
+
+  @override
+  ConsumerState<_TopicSubscriptionTile> createState() =>
+      _TopicSubscriptionTileState();
+}
+
+class _TopicSubscriptionTileState
+    extends ConsumerState<_TopicSubscriptionTile> {
+  bool _isSubscribed = true;
+
+  Future<void> _toggle(bool value) async {
+    setState(() => _isSubscribed = value);
+
+    // Hanya bergantung pada KONTRAK domain, bukan PushService/Firebase.
+    final pushRepository = ref.read(pushRepositoryProvider);
+    if (value) {
+      await pushRepository.subscribeTopic(PushTopics.kampus);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Berhasil subscribe pengumuman-kampus')),
+        );
+      }
+    } else {
+      await pushRepository.unsubscribeTopic(PushTopics.kampus);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Berhasil unsubscribe pengumuman-kampus'),
+          ),
+        );
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SwitchListTile(
+      title: const Text('Topik Pengumuman Kampus'),
+      subtitle: Text(
+        _isSubscribed
+            ? 'Terdaftar di topik pengumuman-kampus'
+            : 'Tidak terdaftar',
+      ),
+      value: _isSubscribed,
+      onChanged: _toggle,
     );
   }
 }

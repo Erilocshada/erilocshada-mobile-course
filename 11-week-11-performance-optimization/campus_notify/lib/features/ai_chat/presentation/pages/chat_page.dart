@@ -50,8 +50,9 @@ class _ChatPageState extends ConsumerState<ChatPage> {
 
   @override
   Widget build(BuildContext context) {
-    final chatState = ref.watch(aiChatProvider);
-
+    // Minggu 11: halaman TIDAK lagi watch seluruh AiChatState. Setiap subtree
+    // kecil watch hanya bidangnya sendiri (select) supaya toggle isSending
+    // tidak me-rebuild banner, daftar, dan input bar sekaligus.
     return Scaffold(
       appBar: AppBar(
         title: const Text('Asisten AI Kampus'),
@@ -65,45 +66,69 @@ class _ChatPageState extends ConsumerState<ChatPage> {
       ),
       body: Column(
         children: [
-          if (!chatState.apiKeyConfigured)
-            Material(
-              color: Colors.orange.shade100,
-              child: const Padding(
-                padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                child: Row(
-                  children: [
-                    Icon(Icons.info_outline, size: 18),
-                    SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        'API key AI belum diatur — jawaban dari data lokal.',
-                        style: TextStyle(fontSize: 12),
-                      ),
-                    ),
-                  ],
-                ),
+          const _ApiKeyBanner(),
+          Expanded(child: _MessageList(scrollController: _scrollController)),
+          _InputBar(controller: _controller, onSend: _send),
+        ],
+      ),
+    );
+  }
+}
+
+class _ApiKeyBanner extends ConsumerWidget {
+  const _ApiKeyBanner();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final configured = ref.watch(
+      aiChatProvider.select((s) => s.apiKeyConfigured),
+    );
+    if (configured) return const SizedBox.shrink();
+
+    return Material(
+      color: Colors.orange.shade100,
+      child: const Padding(
+        padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        child: Row(
+          children: [
+            Icon(Icons.info_outline, size: 18),
+            SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                'API key AI belum diatur — jawaban dari data lokal.',
+                style: TextStyle(fontSize: 12),
               ),
             ),
-          Expanded(
-            child: ListView.builder(
-              controller: _scrollController,
-              padding: const EdgeInsets.all(12),
-              itemCount:
-                  chatState.messages.length + (chatState.isSending ? 1 : 0),
-              itemBuilder: (context, index) {
-                if (index >= chatState.messages.length) {
-                  return const _TypingIndicator();
-                }
-                return _MessageBubble(message: chatState.messages[index]);
-              },
-            ),
-          ),
-          _InputBar(
-            controller: _controller,
-            enabled: !chatState.isSending,
-            onSend: _send,
-          ),
-        ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _MessageList extends ConsumerWidget {
+  const _MessageList({required this.scrollController});
+
+  final ScrollController scrollController;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final messages = ref.watch(aiChatProvider.select((s) => s.messages));
+    final isSending = ref.watch(aiChatProvider.select((s) => s.isSending));
+
+    // RepaintBoundary: repaint bubble statis terisolasi dari animasi
+    // spinner di bawahnya (teknik C codelab minggu 11).
+    return RepaintBoundary(
+      child: ListView.builder(
+        controller: scrollController,
+        padding: const EdgeInsets.all(12),
+        itemCount: messages.length + (isSending ? 1 : 0),
+        itemBuilder: (context, index) {
+          if (index >= messages.length) {
+            return const _TypingIndicator();
+          }
+          return _MessageBubble(message: messages[index]);
+        },
       ),
     );
   }
@@ -173,19 +198,17 @@ class _TypingIndicator extends StatelessWidget {
   }
 }
 
-class _InputBar extends StatelessWidget {
-  const _InputBar({
-    required this.controller,
-    required this.enabled,
-    required this.onSend,
-  });
+class _InputBar extends ConsumerWidget {
+  const _InputBar({required this.controller, required this.onSend});
 
   final TextEditingController controller;
-  final bool enabled;
   final VoidCallback onSend;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    // Hanya rebuild saat bidang isSending berubah — bukan seluruh state.
+    final enabled = !ref.watch(aiChatProvider.select((s) => s.isSending));
+
     return SafeArea(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),

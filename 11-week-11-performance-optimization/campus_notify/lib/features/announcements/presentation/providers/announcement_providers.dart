@@ -7,7 +7,7 @@ import '../../domain/usecases/get_announcement.dart';
 
 /// Wiring DI fitur announcements — satu-satunya tempat layer-layer disatukan.
 final announcementRepositoryProvider = Provider<AnnouncementRepository>(
-  (ref) => const AnnouncementRepositoryImpl(),
+  (ref) => AnnouncementRepositoryImpl(),
 );
 
 final getAnnouncementProvider = Provider<GetAnnouncement>(

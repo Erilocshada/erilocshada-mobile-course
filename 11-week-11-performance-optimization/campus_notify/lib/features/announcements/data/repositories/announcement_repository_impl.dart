@@ -3,10 +3,13 @@ import '../../domain/entities/announcement.dart';
 import '../../domain/repositories/announcement_repository.dart';
 import '../models/announcement_model.dart';
 
-/// Sumber data mock (siap ditukar Dio + ApiClient tanpa sentuh domain/UI).
-/// Data yang ditampilkan identik dengan minggu 6: pengumuman UTS.
+/// Implementasi kontrak dengan **cache-first** (optimasi minggu 11):
+/// fetch kedua untuk id yang sama dilayani dari cache tanpa "jaringan",
+/// sesuai strategi data master jarang berubah di codelab.
 class AnnouncementRepositoryImpl implements AnnouncementRepository {
-  const AnnouncementRepositoryImpl();
+  AnnouncementRepositoryImpl();
+
+  final Map<String, Announcement> _cache = {};
 
   static const List<Map<String, dynamic>> _mockJson = [
     {
@@ -23,14 +26,19 @@ class AnnouncementRepositoryImpl implements AnnouncementRepository {
   Future<({Announcement? announcement, Failure? failure})> fetchAnnouncement(
     String id,
   ) async {
+    // Cache-first: hasil sebelumnya langsung dipakai (tanpa delay 'jaringan').
+    final cached = _cache[id];
+    if (cached != null) {
+      return (announcement: cached, failure: null);
+    }
+
     await Future.delayed(const Duration(milliseconds: 300));
 
     try {
       final json = _mockJson.firstWhere((a) => a['id'] == id);
-      return (
-        announcement: AnnouncementModel.fromJson(json).toEntity(),
-        failure: null,
-      );
+      final announcement = AnnouncementModel.fromJson(json).toEntity();
+      _cache[id] = announcement;
+      return (announcement: announcement, failure: null);
     } catch (_) {
       return (
         announcement: null,

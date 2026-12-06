@@ -43,7 +43,9 @@ class _LoginPageState extends ConsumerState<LoginPage> {
 
   @override
   Widget build(BuildContext context) {
-    final authState = ref.watch(authProvider);
+    // Minggu 11: hanya bidang isLoading yang memicu rebuild — toggle
+    // loading tidak lagi membangun ulang kedua TextField + seluruh form.
+    final isLoading = ref.watch(authProvider.select((s) => s.isLoading));
 
     return Scaffold(
       appBar: AppBar(title: const Text('Campus Notify')),
@@ -99,8 +101,8 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                 width: double.infinity,
                 height: 50,
                 child: ElevatedButton(
-                  onPressed: authState.isLoading ? null : _login,
-                  child: authState.isLoading
+                  onPressed: isLoading ? null : _login,
+                  child: isLoading
                       ? const SizedBox(
                           width: 22,
                           height: 22,
