@@ -1,144 +1,145 @@
-# Laporan Jobsheet #10 — Integrasi Fitur AI (campus_notify)
+# Laporan Jobsheet #11 — Performance Optimization (campus_notify)
 
-> Mata kuliah: Pemrograman Mobile · Minggu 10 · Project: `campus_notify`
-> (base: hasil Minggu 8 — auth + FCM + pengumuman, Clean Architecture Minggu 7)
-> Fitur baru: **Chat asisten AI (Gemini) + fallback lokal**
-> Perangkat uji: OPPO CPH2269, Android 11 · Tanggal: 2 November 2026
+> Mata kuliah: Pemrograman Mobile · Minggu 11 · Project: `campus_notify`
+> (base: hasil Minggu 10 — Clean Architecture + auth/FCM + chat AI)
+> Fokus: **profil → identifikasi → optimasi → verifikasi** di perangkat asli
+> Perangkat uji: **OPPO CPH1933 (Android 11)** · Tanggal: 6 Desember 2026
 
 **Daftar isi:**
 
-1. [Apa yang dibangun](#apa-yang-dibangun)
-2. [Arsitektur & keputusan teknis](#arsitektur--keputusan-teknis)
-3. [Cara menjalankan](#cara-menjalankan)
+1. [Apa yang dikerjakan](#apa-yang-dikerjakan)
+2. [Harness profiling](#harness-profiling)
+3. [Hasil & keputusan](#hasil--keputusan)
 4. [Hasil screenshot di perangkat asli](#hasil-screenshot-di-perangkat-asli)
 5. [Bukti mesin hijau](#bukti-mesin-hijau)
-6. [Tabel risiko & mitigasi](#tabel-risiko--mitigasi)
-7. [Kebijakan AI & verifikasi](#kebijakan-ai--verifikasi)
-8. [Refleksi](#refleksi)
+6. [Kebijakan AI & verifikasi](#kebijakan-ai--verifikasi)
+7. [Refleksi](#refleksi)
 
 ---
 
-## Apa yang dibangun
+## Apa yang dikerjakan
 
-Satu fitur AI sesuai opsi modul (chat / OCR / STT): **chat asisten kampus**
-di dalam `campus_notify`. Karena API key Gemini belum dimiliki, fitur ini
-sengaja dibangun lengkap dengan **desain fallback** yang diminta modul —
-tanpa key atau saat API error, asisten tetap menjawab dari data lokal
-dengan badge "Mode offline", bukan layar error kosong.
+Optimasi performa atas project Minggu 7–10 dengan **5 teknik** dari codelab
+(syarat jobsheet: minimal 3) — detail lengkap dengan angka profiling ada di
+[`docs/performance-report.md`](docs/performance-report.md) dan
+[`docs/performance-findings.md`](docs/performance-findings.md):
 
-Struktur mengikuti dependency rule Minggu 7 (`data -> domain <- presentation`):
+1. **Riverpod `select` + pemecahan widget** di `ChatPage` — toggle
+   `isSending` tidak lagi me-rebuild banner, daftar pesan, dan input bar
+   sekaligus.
+2. **`RepaintBoundary`** pada `ListView` pesan — bubble statis terisolasi
+   dari repaint spinner.
+3. **Ekstrak widget** di `HomePage` — switch topik jadi
+   `_TopicSubscriptionTile` dengan state sendiri; `setState` tidak lagi di
+   akar halaman.
+4. **Cache-first repository** untuk detail pengumuman — id yang sama
+   dilayani dari cache tanpa delay "jaringan" (strategi data master di
+   codelab).
+5. **`select(isLoading)`** di `LoginPage` — form tidak rebuild saat loading
+   on/off.
 
-```
-lib/features/ai_chat/
-├── domain/
-│   ├── entities/chat_message.dart          # entity murni (+ flag isFallback)
-│   ├── repositories/ai_chat_repository.dart # kontrak
-│   └── usecases/ask_ai.dart                # validasi: tidak kosong, maks 400 char
-├── data/
-│   ├── ai_key_store.dart                   # API key di flutter_secure_storage
-│   ├── gemini_api.dart                     # Dio + systemInstruction, parsing null-safe
-│   ├── local_fallback.dart                 # jawaban lokal berbasis kata kunci
-│   └── repositories/ai_chat_repository_impl.dart
-└── presentation/
-    ├── pages/chat_page.dart                # bubble chat, typing indicator, badge offline
-    ├── pages/ai_settings_page.dart         # pasang/hapus API key
-    └── providers/ai_chat_providers.dart    # wiring DI Riverpod (satu-satunya tempat)
-```
+## Harness profiling
 
-## Arsitektur & keputusan teknis
-
-- **API key tidak pernah ada di kode/Git** — disimpan di `flutter_secure_storage`
-  lewat `AiKeyStore`, dipasang user dari menu Pengaturan AI (ikon kunci).
-- **Hasil selalu record `({answer, isFallback, failure})`** — exception Dio/Socket
-  tidak pernah mencapai presentation (pola Failure Minggu 7/8).
-- **Prompt design** — system prompt membatasi persona, bahasa, panjang jawaban,
-  dan melarang data pribadi; detail + alasan di [`docs/ai-log.md`](docs/ai-log.md).
-- **Biaya & rate limit** — `maxOutputTokens: 300`, validasi panjang pertanyaan
-  sebelum request, pertanyaan divalidasi use case.
-- Modul codelab memakai `http` + model `gemini-pro`; saya ganti ke **Dio**
-  (sudah dipakai project sejak Minggu 4) dan model **`gemini-2.0-flash`**
-  karena `gemini-pro` sudah dihentikan Google — ini contoh verifikasi output
-  modul, bukan terima mentah.
-
-## Cara menjalankan
+`flutter drive --profile` (mode profil, bukan debug) dengan skenario
+**tetap dan identik** untuk semua sampel — dijalankan dari kondisi app
+fresh (uninstall) setiap sampel:
 
 ```bash
-cd 10-week-10-ai-feature-integration/campus_notify
-flutter pub get
-flutter run -d <device>        # atau: flutter build apk --debug
+PERF_LABEL=before flutter drive --profile \
+  --driver test_driver/perf_scenario_test.dart \
+  --target test_driver/app.dart -d <device>
+node tool/summarize_perf.mjs before     # tabel metrik + grafik frame
+node tool/verify_perf.mjs               # median before vs after + uji PASS/FAIL
 ```
 
-Login bebas (email berisi `@`, password ≥ 6 karakter). Buka card
-**"Asisten AI Kampus"** di Beranda.
+Skenario: login → navigasi daftar↔detail 3× → 3 pertanyaan chat (fallback
+lokal) → scroll cepat → GC. Diambil per sampel: timeline frame (VM Service),
+**durasi transisi** (stopwatch host-side), dan **PSS memori** (dumpsys) di 5
+checkpoint. Screenshot langkah via `adb screencap` (API screenshot driver
+rusak di perangkat ini — `Invalid image dimensions`).
+
+**Temuan metodologis:** HP kelas bawah bernois tinggi — dua run dengan kode
+identik berbeda ±3× pada frame time (termal/governor). Solusi: beberapa
+sampel bergantian before/after + bukti deterministik (unit test cache,
+perbandingan median), bukan satu angka tunggal.
+
+## Hasil & keputusan
+
+- Baseline sudah sehat (0 jank build pada run dingin) → optimasi diarahkan
+  ke **scope rebuild, latensi data, dan kepastian verifikasi**, bukan
+  mengejar angka yang sudah baik.
+- Frame time median before vs after: tidak bisa jadi pembeda di HP bernois
+  ini — pairing thermal setara (dingin 1,92 ↔ 2,18 ms, hangat 6,35 ↔ 5,78 ms
+  build avg). Yang dipegang sebagai bukti: 4 gate uji `tool/verify_perf.mjs`
+  **semua PASS** (sampel ≥3/sisi, memori tanpa tren naik, durasi langkah tanpa
+  regresi, tetap ada sampel after tanpa jank berat) + test deterministik.
+- Cache-first dibuktikan **deterministik**: test stopwatch — fetch kedua id
+  sama < 100 ms vs ±300 ms delay "jaringan" (`test/announcements/announcement_cache_test.dart`).
+- Memory: PSS stabil 170–204 MB di semua checkpoint, **tidak ada penumpukan**
+  setelah 3× navigasi bolak-balik → tidak ada leak; controller sudah
+  ter-`dispose` dengan benar.
+- Perbaikan prasyarat harness (bukan optimasi): navigasi kartu `context.go`
+  → `context.push` agar halaman detail punya tombol back (komitmen
+  `2df5067`) — tanpa ini skenario navigasi bolak-balik mustahil jalan.
+- `flutter analyze` (standar, seperti yang dijalankan CI): 7 **info** berupa
+  deprecation `package:flutter/material.dart`
+  dari SDK Flutter 3.50.2 (terbit 4 Des) yang berlaku ke SEMUA file UI —
+  migrasi `material_ui` sengaja tidak dilakukan di jobsheet performa ini
+  karena berisiko mengubah perilaku app minggu 6–10.
 
 ## Hasil screenshot di perangkat asli
 
-Semua diambil dari **OPPO CPH2269 (Android 11)** via `adb screencap` — folder [`screenshots/week10/`](screenshots/week10/):
+Semua dari **OPPO CPH1933 (Android 11)** via `adb screencap` —
+folder [`screenshots/week11/`](screenshots/week11/):
 
 | File | Membuktikan |
 |---|---|
-| `01-home-entri-ai.png` | Entri fitur "Asisten AI Kampus" di Beranda (integrasi dengan app Minggu 6–8) |
-| `02-chat-page.png` | Halaman chat + banner status "API key AI belum diatur — jawaban dari data lokal" |
-| `03-chat-fallback-jawaban.png` | Tanya "kapan jadwal UTS" tanpa key → jawaban data lokal + badge **Mode offline** (aplikasi tetap berguna, tidak error) |
-| `04-pengaturan-apikey.png` | Pengaturan API key — status "Belum diatur", input tersembunyi, helper teks sumber key |
-| `05-chat-error-apikey-fallback.png` | **Jalur error**: key palsu disimpan → Gemini menolak → tetap fallback ramah + Mode offline, tanpa crash |
+| `before-01-login.png` … `after-04-home-setelah-gc.png` | Langkah skenario profiling (login, beranda, chat terisi fallback, kembali setelah GC) — kondisi sebelum & sesudah optimasi |
+| `docs/profiling/before-frames.png`, `after3-frames.png` | Grafik waktu frame per sampel (pengganti Flame Chart DevTools, sumber data: timeline resmi Flutter engine) — dipilih sampel HP dingin agar sebanding |
 
 ## Bukti mesin hijau
 
-Perintah dijalankan di root project ini, hasil 2 November 2026:
+Perintah dijalankan di root project ini, hasil 6 Desember 2026:
 
 ```
 $ flutter analyze
-Analyzing campus_notify...
-No issues found! (ran in 7.0s)
+7 issues found.  (seluruhnya info deprecation SDK material.dart — lihat §Hasil)
+
+$ dart format --output=none --set-exit-if-changed .
+(clean — exit 0)
 
 $ flutter test
-00:02 +23: ... CampusNotifyApp smoke test
-00:02 +24: All tests passed!
+00:03 +27: All tests passed!
+
+$ node tool/verify_perf.mjs
+PASS A (sampel 3/3) · PASS B (memori stabil) · PASS C (durasi langkah) · PASS D (after3: 2 jank)
 ```
 
-**24 test lulus** — termasuk 10 test baru untuk fitur AI:
-
-- `test/ai_chat/ask_ai_test.dart` — pertanyaan kosong / kepanjangan ditolak
-  **sebelum** repository dipanggil; input di-trim.
-- `test/ai_chat/ai_chat_repository_test.dart` — 6 skenario lewat Dio adapter
-  stub tanpa jaringan: tanpa key → fallback; respons valid → jawaban LLM;
-  HTTP 500 → fallback; `candidates` kosong → fallback; diblokir safety →
-  fallback; key salah (401) → pesan menyebut Pengaturan AI.
-- `test/ai_chat/chat_page_widget_test.dart` — UI mengirim pesan, menampilkan
-  badge Mode offline, dan menolak kirim pesan kosong.
-
-## Tabel risiko & mitigasi
-
-| Risiko | Implementasi mitigasi di kode |
-|---|---|
-| Bocor data pengguna | Hanya teks pertanyaan yang dikirim; system prompt melarang NIK/telepon/alamat; sesi login tidak ikut terkirim (dibaca di request body `GeminiApi.generate`) |
-| API key terbaca di repo | Key hanya di `flutter_secure_storage` via menu Pengaturan — tidak ada di kode, git, atau `pubspec` |
-| Biaya melonjak | `maxOutputTokens: 300`, pertanyaan dibatasi 400 karakter, tidak ada retry otomatis; cache lokal bisa ditambahkan (sudah dipisah lewat `LocalFallback`) |
-| API error / down | Semua `DioException`/`SocketException` → fallback data lokal + badge Mode offline (terbukti di screenshot 05) |
-| Respons tidak relevan / kosong | Parsing null-safe; `candidates` kosong atau diblokir safety dianggap tidak valid → fallback (tertest) |
+**27 test lulus** (24 lama + 3 baru cache-first). CI (`.github/workflows`:
+analyze + format + test) tetap hijau pada branch ini.
 
 ## Kebijakan AI & verifikasi
 
-AI coding assistant (Qoder CLI) membantu merancang dan menulis fitur ini.
-Sesuai kebijakan Minggu 9–10, yang dinilai adalah **verifikasi**, dan itu
-terdokumentasi di [`docs/ai-log.md`](docs/ai-log.md): setiap baris dibaca,
-endpoint modul yang usang dikoreksi, 3 error nyata hasil ronde verifikasi
-pertama (path import, constructor field, signature `close`) ditangkap
-analyzer sebelum demo, dan perilaku fallback dibuktikan di test + perangkat.
+AI (Qoder CLI) membantu menganalisis kode, merancang optimasi, dan
+menulis harness. Sesuai kebijakan minggu 11, penilaian pada **verifikasi**:
+
+- Setiap saran optimasi diuji di perangkat (median multi-sampel), bukan
+  diterima mentah — hasil jujur: frame time tidak bisa dibuktikan membaik
+  di HP bernois ini; yang dibuktikan adalah **pengurangan pekerjaan rebuild
+  (level kode/test), cache yang terbukti berfungsi (test deterministik),
+  dan memori tanpa leak (PSS)**.
+- Bug harness (skenario hang) dilacak ke penyebab sebenarnya (`go` vs
+  `push`), bukan ditutupi dengan menaikkan timeout.
 
 ## Refleksi
 
-1. **Fitur yang dipilih: chat** — paling relevan untuk aplikasi pengumuman
-   (menjawab pertanyaan seputar jadwal/notifikasi) dan bisa didemokan end-to-end
-   termasuk sisi error-nya.
-2. **Privasi**: kunci desain adalah memisahkan apa yang dikirim ke LLM (hanya
-   pertanyaan) dari apa yang dimiliki aplikasi (token sesi, topik langganan) —
-   plus larangan eksplisit di system prompt.
-3. **Fallback yang disediakan**: dua lapis — belum ada key (tanpa panggilan
-   jaringan sama sekali) dan API gagal (error apa pun). Keduanya tertest dan
-   terscreenshot di device asli.
-4. **Pelajaran UX fitur AI di mobile**: pengguna tidak butuh tahu bahwa API
-   error — mereka butuh tetap dapat jawaban. Badge "Mode offline" memberi
-   transparansi tanpa menghentikan alur; indikator typing dan input-lock
-   mencegah spam request (yang juga biaya).
+1. **Dampak terbesar:** cache-first (menghilangkan kerja berulang) dan
+   `select` (mempersempit rebuild) — keduanya terbukti di level yang bisa
+   diukur deterministik; RepaintBoundary & ekstraksi widget penting secara
+   arsitektur tapi efeknya di bawah noise perangkat ini.
+2. **Verifikasi vs placebo:** satu screenshot DevTools bisa menipu; kuncinya
+   sampel bergantian + median + test deterministik.
+3. **Trade-off:** cache in-memory ⇒ perlu invalidasi/TTL di app nyata;
+   banyak widget kecil ⇒ lebih banyak class demi scope rebuild sempit.
+4. **Premature optimization:** dengan baseline 0 jank, yang dikejar adalah
+   latensi data & kebersihan rebuild — bukan micro-optimization frame time.
