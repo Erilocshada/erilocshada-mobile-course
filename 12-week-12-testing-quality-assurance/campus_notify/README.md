@@ -1,17 +1,18 @@
-# Laporan Jobsheet #11 — Performance Optimization (campus_notify)
+# Laporan Jobsheet #12 — Testing & Quality Assurance (campus_notify)
 
-> Mata kuliah: Pemrograman Mobile · Minggu 11 · Project: `campus_notify`
-> (base: hasil Minggu 10 — Clean Architecture + auth/FCM + chat AI)
-> Fokus: **profil → identifikasi → optimasi → verifikasi** di perangkat asli
-> Perangkat uji: **OPPO CPH1933 (Android 11)** · Tanggal: 6 Desember 2026
+> Mata kuliah: Pemrograman Mobile · Minggu 12 · Project: `campus_notify`
+> (base: hasil Minggu 11 — performa teroptimasi + harness profiling)
+> Fokus: **unit · widget · integration · coverage** — melindungi perilaku,
+> bukan mengejar angka
+> Perangkat uji integrasi: **OPPO CPH1933 (Android 11)** · 6 Desember 2026
 
 **Daftar isi:**
 
 1. [Apa yang dikerjakan](#apa-yang-dikerjakan)
-2. [Harness profiling](#harness-profiling)
-3. [Hasil & keputusan](#hasil--keputusan)
-4. [Hasil screenshot di perangkat asli](#hasil-screenshot-di-perangkat-asli)
-5. [Bukti mesin hijau](#bukti-mesin-hijau)
+2. [Skenario yang diuji](#skenario-yang-diuji)
+3. [Hasil & bukti](#hasil--bukti)
+4. [Cakupan (coverage) — dibaca jujur](#cakupan-coverage--dibaca-jujur)
+5. [Cara menjalankan](#cara-menjalankan)
 6. [Kebijakan AI & verifikasi](#kebijakan-ai--verifikasi)
 7. [Refleksi](#refleksi)
 
@@ -19,128 +20,113 @@
 
 ## Apa yang dikerjakan
 
-Optimasi performa atas project Minggu 7–10 dengan **5 teknik** dari codelab
-(syarat jobsheet: minimal 3) — detail lengkap dengan angka profiling ada di
-[`docs/performance-report.md`](docs/performance-report.md) dan
-[`docs/performance-findings.md`](docs/performance-findings.md):
+Suite pengujian minggu 7–11 (27 test) diperluas **+21 test baru = 48**
+dan **1 integration test di perangkat asli**, mengikuti metoda jobsheet:
+Arrange-Act-Assert, `group()` per aturan, dan **fake per kontrak domain**
+(`test/helpers/fakes.dart` — `FakeAuthRepository`,
+`FakeAnnouncementRepository`, `FakePushRepository`, `FakeTokenStore`;
+tidak ada plugin/jaringan/Firebase asli di host test):
 
-1. **Riverpod `select` + pemecahan widget** di `ChatPage` — toggle
-   `isSending` tidak lagi me-rebuild banner, daftar pesan, dan input bar
-   sekaligus.
-2. **`RepaintBoundary`** pada `ListView` pesan — bubble statis terisolasi
-   dari repaint spinner.
-3. **Ekstrak widget** di `HomePage` — switch topik jadi
-   `_TopicSubscriptionTile` dengan state sendiri; `setState` tidak lagi di
-   akar halaman.
-4. **Cache-first repository** untuk detail pengumuman — id yang sama
-   dilayani dari cache tanpa delay "jaringan" (strategi data master di
-   codelab).
-5. **`select(isLoading)`** di `LoginPage` — form tidak rebuild saat loading
-   on/off.
+| Lapis | Test baru | Yang dijaga |
+|---|---|---|
+| Unit (pure function) | `test/core/format_test.dart` — 9 | `maskToken` (kebocoran token ke log), `routeFromMessage` (deeplink FCM), `formatDate` — kasus tepi batas |
+| Widget | `test/auth/login_flow_widget_test.dart` — 5 | form awal, **input tidak valid** (email, password pendek), **kesuksesan** → beranda, E2E navigasi + back |
+| Widget | `test/announcements/announcement_page_widget_test.dart` — 4 | loading→data, **error→pesan Failure ramah + retry→pulih**, id tak dikenal |
+| Widget | `test/home/home_page_widget_test.dart` — 3 | dua kartu fitur, toggle topik memanggil **kontrak** `PushRepository` |
+| Integration | `integration_test/app_test.dart` — 1 | alur utama utuh di perangkat: login → beranda → detail → back |
 
-## Harness profiling
+Perbaikan alat: `tool/summarize_coverage.mjs` (ringkas `lcov.info`) — bug
+pertamanya (indeks split salah → "0%") justru ketahuan dari divergensi
+dengan test yang lulus; diperbaiki dan diverifikasi silang.
 
-`flutter drive --profile` (mode profil, bukan debug) dengan skenario
-**tetap dan identik** untuk semua sampel — dijalankan dari kondisi app
-fresh (uninstall) setiap sampel:
+## Skenario yang diuji
 
-```bash
-PERF_LABEL=before flutter drive --profile \
-  --driver test_driver/perf_scenario_test.dart \
-  --target test_driver/app.dart -d <device>
-node tool/summarize_perf.mjs before     # tabel metrik + grafik frame
-node tool/verify_perf.mjs               # median before vs after + uji PASS/FAIL
-```
+Doktrin jobsheet: **pengujian yang lulus tapi tidak akan gagal ketika
+fitur rusak = nol perlindungan.** 12 skenario (S1–S12) dengan minimal
+satu kasus tepi dan satu kegagalan terdokumentasi penuh di
+[`docs/testing-plan.md`](docs/testing-plan.md) — misalnya S6/S7 memastikan
+error server **tidak diam-diam berubah jadi daftar kosong**, dan S4
+menyediakan guard regresi bug minggu 11 (`context.go` tanpa tombol back
+akan membuat test ini GAGAL).
 
-Skenario: login → navigasi daftar↔detail 3× → 3 pertanyaan chat (fallback
-lokal) → scroll cepat → GC. Diambil per sampel: timeline frame (VM Service),
-**durasi transisi** (stopwatch host-side), dan **PSS memori** (dumpsys) di 5
-checkpoint. Screenshot langkah via `adb screencap` (API screenshot driver
-rusak di perangkat ini — `Invalid image dimensions`).
-
-**Temuan metodologis:** HP kelas bawah bernois tinggi — dua run dengan kode
-identik berbeda ±3× pada frame time (termal/governor). Solusi: beberapa
-sampel bergantian before/after + bukti deterministik (unit test cache,
-perbandingan median), bukan satu angka tunggal.
-
-## Hasil & keputusan
-
-- Baseline sudah sehat (0 jank build pada run dingin) → optimasi diarahkan
-  ke **scope rebuild, latensi data, dan kepastian verifikasi**, bukan
-  mengejar angka yang sudah baik.
-- Frame time median before vs after: tidak bisa jadi pembeda di HP bernois
-  ini — pairing thermal setara (dingin 1,92 ↔ 2,18 ms, hangat 6,35 ↔ 5,78 ms
-  build avg). Yang dipegang sebagai bukti: 4 gate uji `tool/verify_perf.mjs`
-  **semua PASS** (sampel ≥3/sisi, memori tanpa tren naik, durasi langkah tanpa
-  regresi, tetap ada sampel after tanpa jank berat) + test deterministik.
-- Cache-first dibuktikan **deterministik**: test stopwatch — fetch kedua id
-  sama < 100 ms vs ±300 ms delay "jaringan" (`test/announcements/announcement_cache_test.dart`).
-- Memory: PSS stabil 170–204 MB di semua checkpoint, **tidak ada penumpukan**
-  setelah 3× navigasi bolak-balik → tidak ada leak; controller sudah
-  ter-`dispose` dengan benar.
-- Perbaikan prasyarat harness (bukan optimasi): navigasi kartu `context.go`
-  → `context.push` agar halaman detail punya tombol back (komitmen
-  `2df5067`) — tanpa ini skenario navigasi bolak-balik mustahil jalan.
-- `flutter analyze`: 7 **info** berupa deprecation `package:flutter/material.dart`
-  dari SDK Flutter 3.50.2 (terbit 4 Des) yang berlaku ke SEMUA file UI —
-  migrasi `material_ui` sengaja tidak dilakukan di jobsheet performa ini
-  karena berisiko mengubah perilaku app minggu 6–10. SDK baru ini membuat
-  info bersifat fatal, sehingga CI memakai `--no-fatal-infos` (warning/error
-  tetap memblokir; 0 warning/error di project ini).
-
-## Hasil screenshot di perangkat asli
-
-Semua dari **OPPO CPH1933 (Android 11)** via `adb screencap` —
-folder [`screenshots/week11/`](screenshots/week11/):
-
-| File | Membuktikan |
-|---|---|
-| `before-01-login.png` … `after-04-home-setelah-gc.png` | Langkah skenario profiling (login, beranda, chat terisi fallback, kembali setelah GC) — kondisi sebelum & sesudah optimasi |
-| `docs/profiling/before-frames.png`, `after3-frames.png` | Grafik waktu frame per sampel (pengganti Flame Chart DevTools, sumber data: timeline resmi Flutter engine) — dipilih sampel HP dingin agar sebanding |
-
-## Bukti mesin hijau
+## Hasil & bukti
 
 Perintah dijalankan di root project ini, hasil 6 Desember 2026:
 
 ```
-$ flutter analyze --no-fatal-infos     # seperti dijalankan CI (lihat catatan)
-7 issues found.  (seluruhnya info deprecation SDK material.dart — lihat §Hasil)
-
-$ dart format --output=none --set-exit-if-changed .
-(clean — exit 0)
-
 $ flutter test
-00:03 +27: All tests passed!
+00:16 +48: All tests passed!
 
-$ node tool/verify_perf.mjs
-PASS A (sampel 3/3) · PASS B (memori stabil) · PASS C (durasi langkah) · PASS D (after3: 2 jank)
+$ flutter test integration_test/app_test.dart -d 5da204b0
+00:09 +1: All tests passed!        # perangkat asli, build 866 s sekali jalan
+
+$ flutter test --coverage
+$ node tool/summarize_coverage.mjs
+TOTAL baris tereksekusi: 383/651 (58.8%)
+
+$ flutter analyze
+11 issues found. (seluruhnya info deprecation material.dart SDK 3.50.2 —
+lihat catatan minggu 11; 0 warning/error; CI pakai --no-fatal-infos)
 ```
 
-**27 test lulus** (24 lama + 3 baru cache-first). CI (`.github/workflows`:
-analyze + format + test) tetap hijau pada branch ini.
+## Cakupan (coverage) — dibaca jujur
+
+Pola dari `docs/coverage-summary.txt`: domain & presentation **90–100%**,
+sedangkan `push/data/push_service.dart` **0%** (kanal FirebaseMessaging
+asli — mustahil dijalankan tanpa perangkat) dan `auth_repository_impl`
+8,3% (delay mock 1 s sengaja tidak di-bypass). 58,8% BUKAN target yang
+kejar: menaikkan angka dengan test tanpa assert justru dilarang jobsheet.
+Yang dilaporkan: **bagian mana yang tidak ter-cover dan mengapa** —
+temuan terbuka (instrumentasi platform channel FCM) dicatat di
+`docs/testing-plan.md` §5.
+
+## Cara menjalankan
+
+```bash
+flutter test                                        # unit + widget (±16 dtk)
+flutter test --coverage && node tool/summarize_coverage.mjs
+flutter test integration_test/app_test.dart -d <device_id>   # integrasi (build ±15 mnt sekali)
+flutter analyze
+```
+
+Catatan: `flutter test integration_test` TIDAK menerima flag
+`--android-skip-build-dependency-validation` (flag itu milik
+`flutter drive/run`) dan ternyata tidak diperlukan — build AGP 9.1.0
+lolos untuk task `assembleDebug`.
 
 ## Kebijakan AI & verifikasi
 
-AI (Qoder CLI) membantu menganalisis kode, merancang optimasi, dan
-menulis harness. Sesuai kebijakan minggu 11, penilaian pada **verifikasi**:
+AI (Qoder CLI) membantu menyusun skenario dan menulis kerangka test —
+tiap test **diverifikasi dengan mutasi manual terhadap perilaku**, bukan
+diterima mentah:
 
-- Setiap saran optimasi diuji di perangkat (median multi-sampel), bukan
-  diterima mentah — hasil jujur: frame time tidak bisa dibuktikan membaik
-  di HP bernois ini; yang dibuktikan adalah **pengurangan pekerjaan rebuild
-  (level kode/test), cache yang terbukti berfungsi (test deterministik),
-  dan memori tanpa leak (PSS)**.
-- Bug harness (skenario hang) dilacak ke penyebab sebenarnya (`go` vs
-  `push`), bukan ditutupi dengan menaikkan timeout.
+- Test error-state ditulis dengan assert GANDA (pesan muncul DAN data
+  tidak muncul) supaya tidak lulus pada render yang salah.
+- Guard regresi S4 diverifikasi dengan menalar balik: kalau `push`
+  dikembalikan ke `go`, `pageBack` hilang → test gagal.
+- Angka coverage 0% hasil run pertama dilawan (dicek silang vs 48 test
+  lulus) dan terbukti bug alat, bukan aplikasi — pelaporan buta angka
+  = placebo.
+- Bug nyata yang dicegah suite ini: tidak ada (kode sudah benar) — tapi
+  S10 `maskToken` menegaskan kontrak privasi log sebelum seseorang
+  "merapikan" fungsi itu tanpa test.
 
 ## Refleksi
 
-1. **Dampak terbesar:** cache-first (menghilangkan kerja berulang) dan
-   `select` (mempersempit rebuild) — keduanya terbukti di level yang bisa
-   diukur deterministik; RepaintBoundary & ekstraksi widget penting secara
-   arsitektur tapi efeknya di bawah noise perangkat ini.
-2. **Verifikasi vs placebo:** satu screenshot DevTools bisa menipu; kuncinya
-   sampel bergantian + median + test deterministik.
-3. **Trade-off:** cache in-memory ⇒ perlu invalidasi/TTL di app nyata;
-   banyak widget kecil ⇒ lebih banyak class demi scope rebuild sempit.
-4. **Premature optimization:** dengan baseline 0 jank, yang dikejar adalah
-   latensi data & kebersihan rebuild — bukan micro-optimization frame time.
+1. **Bug yang paling mungkin terlewat tanpa test ini:** regresi navigasi
+   `go` vs `push` (hilang tombol back — persis yang terjadi minggu 11),
+   error yang diam-diam menjadi UI kosong di halaman detail, dan token
+   panjang yang ter-log penuh kalau guard `maskToken` dihapus.
+2. **Bagian yang perlu fake & manfaatnya:** semua batas sistem — auth
+   (delay 1 s & aturan validasi), pengumuman (sukses/error/id asing),
+   push (kontrak subscribe), secure storage. Fake membuat test: (a) tanpa
+   jaringan → deterministik, (b) bisa memaksa kegagalan yang sulit
+   direproduksi di server asli, (c) cepat (16 s untuk 48 test).
+3. **Widget vs integration — nilai berbeda:** widget S4 dan integration
+   menguji alur sama; widget memberi umpan balik <1 detik di host/CI
+   dengan provider terkontrol, integration membuktikan app NYATA jalan
+   (Firebase init, secure storage, animasi, 60 Hz layar HP murah). Jika
+   hanya ada satu, pilih widget untuk kecepatan CI; keduanya ada karena
+   integration menangkap hal yang tidak bisa dipalsukan environment test
+   — dan justru integration-lah yang membuktikan `adb`/plugin tidak
+   meledak di perangkat.

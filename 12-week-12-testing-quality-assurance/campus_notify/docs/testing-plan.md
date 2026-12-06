@@ -17,7 +17,7 @@ penting bagi pengguna — bukan mengejar persentase cakupan.
 | S4 | Alur utama penuh: login → kartu pengumuman → detail (punya back) → kembali | widget E2E + **integrasi perangkat** | sesi lama → login diskip | `login_flow_widget_test.dart`, `integration_test/app_test.dart` |
 | S5 | Detail pengumuman: loading → data tampil (judul, tanggal terformat, body) | widget | — | `test/announcements/announcement_page_widget_test.dart` |
 | S6 | Detail pengumuman saat server gagal → pesan Failure ramah + tombol retry | widget | **kegagalan** | sama |
-| S7 | Retry setelah error pulih → data tampil (bukan diam-diami daftar kosong) | widget | **kegagalan → pemulihan** | sama |
+| S7 | Retry setelah error pulih → data tampil (bukan diam-diam jadi daftar kosong) | widget | **kegagalan → pemulihan** | sama |
 | S8 | Id pengumuman tidak dikenal → "Pengumuman tidak ditemukan", tanpa crash | widget | **kasus tepi** | sama |
 | S9 | Toggle topik → kontrak `PushRepository` dipanggil (`subscribe`/`unsubscribe`), snackbar sesuai | widget | — | `test/home/home_page_widget_test.dart` |
 | S10 | `maskToken`: token ≤12 karakter disamarkan penuh; >12 hanya awal+akhir tersisa | unit | **kasus tepi (batas 12/13)** | `test/core/format_test.dart` |
@@ -49,6 +49,62 @@ flutter test --coverage && node tool/summarize_coverage.mjs
 flutter test integration_test/app_test.dart -d <device_id>   # integrasi perangkat
 ```
 
-## 4. Hasil
+## 4. Hasil (diverifikasi 6 Des 2026)
 
-_(diisi setelah run — lihat `testing-report-results.md` bawah ini)_
+```
+$ flutter test
+00:16 +48: All tests passed!
+
+$ flutter test integration_test/app_test.dart -d 5da204b0   # OPPO CPH1933
+Running Gradle task 'assembleDebug'... 865.7s
+Installing ... app-debug.apk... 10.9s
+00:09 +1: All tests passed!          ← S4 jalan di perangkat asli
+
+$ flutter test --coverage && node tool/summarize_coverage.mjs
+TOTAL baris tereksekusi: 383/651 (58.8%)     ← angka petunjuk, bukan target
+
+$ flutter analyze
+11 issues found. (seluruhnya info deprecation material.dart SDK 3.50.2 —
+0 warning/error; sama seperti minggu 11, kini ikut menimpa file test baru)
+```
+
+Cakupan per area (dari `docs/coverage-summary.txt`): domain & presentation
+menyisih 90–100% (login, beranda, detail, chat, usecase, pure function);
+titik buta jujur: `push/data/push_service.dart` **0%** (125 baris — kanal
+FirebaseMessaging asli, mustahil di host test; hanya sebagian tercover
+integration test di perangkat), `ai_settings_page.dart` 2,6%,
+`auth/data/repositories/auth_repository_impl.dart` 8,3% (jalur mock delay
+sengaja tidak di-bypass).
+
+### Kendala yang ditemui
+
+- `flutter test integration_test` **tidak** menerima flag
+  `--android-skip-build-dependency-validation` (flag itu milik
+  `flutter drive/run`); ternyata tidak diperlukan — build lolos.
+- `flutter test --coverage` awalnya menampilkan 0% karena bug parsing di
+  skrip ringkas sendiri (`line.split(",")[2]` padahal hits ada di index 1)
+  — ditemukan justru karena angkanya tidak masuk akal vs test yang lulus.
+  Pelajaran jobsheet: **cakupan buta pun harus diverifikasi silang.**
+- `tester.pumpAndSettle()` tidak dipakai buta untuk async 1 s mock login;
+  helper `waitUntil` mem-pomp 100 ms per tick sampai finder muncul
+  (mekanisme pump resmi, bukan `Future.delayed` buatan).
+
+## 5. Temuan yang belum terselesaikan
+
+- `push_service.dart` (FCM handler, token refresh) belum ter-cover — butuh
+  instrumented test dengan Firebase Test Harness / emulator + mocking
+  platform channel (`TestDefaultBinaryMessenger`), di luar lingkup minggu ini.
+- `ai_settings_page` & `auth_repository_impl` mock delay rendah cakupannya;
+  bila backend auth jadi nyata (minggu depan), fake-nya wajib menyusul test.
+- Widget test E2E S4 dan integration test menguji alur yang sama — ini
+  disengaja (fast feedback di host vs kebenaran di perangkat), lihat refleksi.
+
+## Lampiran — bukti mentah run perangkat
+
+```
+√ Built build\app\outputs\flutter-apk\app-debug.apk
+Installing build\app\outputs\flutter-apk\app-debug.apk...          10.9s
+00:00 +0: alur utama: login → beranda → detail pengumuman → kembali
+00:08 +1: (tearDownAll)
+00:09 +1: All tests passed!
+exit=0```
