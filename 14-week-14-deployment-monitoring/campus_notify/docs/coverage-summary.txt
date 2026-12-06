@@ -1,0 +1,36 @@
+file (lib/)                                                      baris hit %
+lib/features/push/data/push_errors.dart                            12    0   0.0
+lib/features/push/data/push_service.dart                          125    0   0.0
+lib/features/ai_chat/presentation/pages/ai_settings_page.dart      39    1   2.6
+lib/features/auth/data/repositories/auth_repository_impl.dart      12    1   8.3
+lib/features/auth/data/token_store.dart                            11    1   9.1
+lib/features/ai_chat/data/ai_key_store.dart                         9    1  11.1
+lib/features/auth/data/repositories/session_repository_impl.dart   12    5  41.7
+lib/features/push/presentation/providers/push_providers.dart        7    4  57.1
+lib/features/announcements/data/models/announcement_model.dart     17   10  58.8
+lib/core/failures.dart                                              5    3  60.0
+lib/features/announcements/data/repositories/announcement_repository_impl.dart   13    8  61.5
+lib/features/announcements/presentation/providers/announcement_providers.dart   11    7  63.6
+lib/features/ai_chat/presentation/providers/ai_chat_providers.dart   39   28  71.8
+lib/main.dart                                                      41   31  75.6
+lib/features/auth/presentation/providers/auth_providers.dart       32   27  84.4
+lib/features/home/presentation/pages/home_page.dart                41   37  90.2
+lib/features/ai_chat/data/gemini_api.dart                          49   46  93.9
+lib/features/ai_chat/presentation/pages/chat_page.dart             73   70  95.9
+lib/features/ai_chat/domain/usecases/ask_ai.dart                    7    7 100.0
+lib/features/ai_chat/data/local_fallback.dart                      10   10 100.0
+lib/features/ai_chat/data/repositories/ai_chat_repository_impl.dart    7    7 100.0
+lib/core/format.dart                                               10   10 100.0
+lib/features/ai_chat/domain/entities/chat_message.dart              1    1 100.0
+lib/features/announcements/domain/entities/announcement.dart        1    1 100.0
+lib/features/announcements/domain/usecases/get_announcement.dart    4    4 100.0
+lib/features/announcements/presentation/pages/announcement_page.dart   24   24 100.0
+lib/features/auth/domain/entities/auth_session.dart                 1    1 100.0
+lib/features/auth/domain/usecases/sign_in.dart                      6    6 100.0
+lib/features/auth/presentation/pages/login_page.dart               32   32 100.0
+------------------------------------------------------------------------------
+TOTAL baris tereksekusi: 383/651 (58.8%)
+
+Catatan: lcov hanya menghitung baris yang PERNAH dijalankan — tidak 
+menjamin cabang/interaksi sudah diperiksa. Angka tanpa skenario bermakna 
+adalah placebo (lihat README §Cakupan).
