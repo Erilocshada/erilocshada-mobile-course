@@ -17,6 +17,7 @@ jobs:
           - 11-week-11-performance-optimization/campus_notify
           - 12-week-12-testing-quality-assurance/campus_notify
           - 13-week-13-ci-cd-automation/campus_notify
+          - 14-week-14-deployment-monitoring/campus_notify
     defaults:
       run:
         working-directory: ${{ matrix.project }}
