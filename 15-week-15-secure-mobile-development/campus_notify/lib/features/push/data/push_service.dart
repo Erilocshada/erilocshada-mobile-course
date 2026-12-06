@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
+import '../../../core/log.dart';
 import '../../../core/format.dart';
 import '../../../routes.dart';
 import '../domain/repositories/push_repository.dart';
@@ -30,11 +31,9 @@ Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
   // Wajib melakukan initializeApp jika perlu mengakses Firebase service di background isolate.
   await Firebase.initializeApp();
 
-  debugPrint(
-    '*** [FCM Background Handler] Message ID: ${message.messageId} ***',
-  );
-  debugPrint('Title: ${message.notification?.title}');
-  debugPrint('Data: ${message.data}');
+  safeLog('*** [FCM Background Handler] Message ID: ${message.messageId} ***');
+  safeLog('Title: ${message.notification?.title}');
+  safeLog('Data: ${message.data}');
 }
 
 /// ============================================================================
@@ -70,7 +69,7 @@ class PushServiceImpl implements PushRepository {
           // Jika masih menggunakan URL Dummy (example.com), simulasikan HTTP 200 OK
           if (options.baseUrl.contains('example.com') &&
               options.path.contains('/devices')) {
-            debugPrint(
+            safeLog(
               'ℹ️ [MOCK SERVER INTERCEPTOR] POST /devices disimulasikan SUKSES (HTTP 200 OK) untuk pengujian lokal.',
             );
             return handler.resolve(
@@ -158,7 +157,7 @@ class PushServiceImpl implements PushRepository {
       sound: true,
     );
 
-    debugPrint('Authorization Status: ${settings.authorizationStatus}');
+    safeLog('Authorization Status: ${settings.authorizationStatus}');
 
     // 📱 [ANDROID 13+] Minta izin eksplisit melalui flutter_local_notifications jika di Android
     if (defaultTargetPlatform == TargetPlatform.android) {
@@ -168,7 +167,7 @@ class PushServiceImpl implements PushRepository {
           >();
       final granted = await androidImplementation
           ?.requestNotificationsPermission();
-      debugPrint('Android 13+ Local Notification Permission Granted: $granted');
+      safeLog('Android 13+ Local Notification Permission Granted: $granted');
     }
 
     return settings.authorizationStatus == AuthorizationStatus.authorized ||
@@ -220,7 +219,7 @@ class PushServiceImpl implements PushRepository {
       onDidReceiveNotificationResponse: (NotificationResponse response) {
         final payload = response.payload;
         if (payload != null && payload.isNotEmpty) {
-          debugPrint('Local Notification Tapped with Payload: $payload');
+          safeLog('Local Notification Tapped with Payload: $payload');
           _handleRouteNavigation(payload);
         }
       },
@@ -246,7 +245,7 @@ class PushServiceImpl implements PushRepository {
       // 🍎 [iOS]: Pada simulator/device iOS, pastikan APNs token tersedia sebelum meminta FCM token
       if (defaultTargetPlatform == TargetPlatform.iOS) {
         final apnsToken = await _messaging.getAPNSToken();
-        debugPrint(
+        safeLog(
           'APNs Token (masked): ${apnsToken != null ? maskToken(apnsToken) : "null"}',
         );
       }
@@ -256,12 +255,12 @@ class PushServiceImpl implements PushRepository {
         await sendTokenToServer(token);
       }
     } catch (e) {
-      debugPrint('Gagal mengambil FCM Token saat inisialisasi: $e');
+      safeLog('Gagal mengambil FCM Token saat inisialisasi: $e');
     }
 
     // Dengarkan perubahan token (onTokenRefresh)
     _messaging.onTokenRefresh.listen((newToken) async {
-      debugPrint('FCM Token Ter-refresh (masked): ${maskToken(newToken)}');
+      safeLog('FCM Token Ter-refresh (masked): ${maskToken(newToken)}');
       await sendTokenToServer(newToken);
     });
   }
@@ -277,7 +276,7 @@ class PushServiceImpl implements PushRepository {
     try {
       // 1. Simpan di FlutterSecureStorage
       await _secureStorage.write(key: _tokenStorageKey, value: token);
-      debugPrint('FCM Token tersimpan di Secure Storage.');
+      safeLog('FCM Token tersimpan di Secure Storage.');
 
       // 2. Kirim POST ke endpoint /devices
       final response = await _dio.post(
@@ -290,23 +289,23 @@ class PushServiceImpl implements PushRepository {
         },
       );
 
-      debugPrint(
+      safeLog(
         'Success POST /devices: ${response.statusCode} - ${response.data}',
       );
     } on DioException catch (e) {
       final failure = failureFromDio(e);
       if (e.response?.statusCode == 405 || e.response?.statusCode == 404) {
-        debugPrint(
+        safeLog(
           '⚠️ [BACKEND NOTICE] ${failure.message} '
           'Token FCM tetap tersimpan aman di Secure Storage.',
         );
       } else {
-        debugPrint(
+        safeLog(
           'Gagal mengirim FCM Token ke POST /devices: ${failure.message}',
         );
       }
     } catch (e) {
-      debugPrint('Gagal mengirim FCM Token ke POST /devices: $e');
+      safeLog('Gagal mengirim FCM Token ke POST /devices: $e');
     }
   }
 
@@ -323,10 +322,10 @@ class PushServiceImpl implements PushRepository {
   /// ==========================================================================
   void _setupForegroundMessageHandler() {
     FirebaseMessaging.onMessage.listen((RemoteMessage message) {
-      debugPrint('*** [FCM Foreground Message Received] ***');
-      debugPrint('Title: ${message.notification?.title}');
-      debugPrint('Body: ${message.notification?.body}');
-      debugPrint('Data: ${message.data}');
+      safeLog('*** [FCM Foreground Message Received] ***');
+      safeLog('Title: ${message.notification?.title}');
+      safeLog('Body: ${message.notification?.body}');
+      safeLog('Data: ${message.data}');
 
       _showManualLocalNotification(message);
     });
@@ -394,7 +393,7 @@ class PushServiceImpl implements PushRepository {
   Future<void> _setupNotificationClickHandlers() async {
     // 1. App di Background lalu dibuka user via klik notifikasi
     FirebaseMessaging.onMessageOpenedApp.listen((RemoteMessage message) {
-      debugPrint('*** [FCM Message Opened App (Background Click)] ***');
+      safeLog('*** [FCM Message Opened App (Background Click)] ***');
       final route = routeFromMessage(message.data);
       if (route != RoutePaths.home || message.data.containsKey('route')) {
         _handleRouteNavigation(route);
@@ -404,7 +403,7 @@ class PushServiceImpl implements PushRepository {
     // 2. App dari Terminated (Mati) dibuka user via klik notifikasi
     final initialMessage = await _messaging.getInitialMessage();
     if (initialMessage != null) {
-      debugPrint('*** [FCM Initial Message (Terminated App Click)] ***');
+      safeLog('*** [FCM Initial Message (Terminated App Click)] ***');
       final route = routeFromMessage(initialMessage.data);
       if (route != RoutePaths.home ||
           initialMessage.data.containsKey('route')) {
@@ -415,7 +414,7 @@ class PushServiceImpl implements PushRepository {
 
   /// Navigasi ke rute tanpa membutuhkan BuildContext langsung.
   void _handleRouteNavigation(String route) {
-    debugPrint('Navigating to route: $route');
+    safeLog('Navigating to route: $route');
     _navigationStreamController.add(route);
   }
 
@@ -426,9 +425,9 @@ class PushServiceImpl implements PushRepository {
   Future<void> subscribeTopic([String topic = defaultTopic]) async {
     try {
       await _messaging.subscribeToTopic(topic);
-      debugPrint('Berhasil Subscribe ke Topic: $topic');
+      safeLog('Berhasil Subscribe ke Topic: $topic');
     } catch (e) {
-      debugPrint('Gagal Subscribe ke Topic $topic: $e');
+      safeLog('Gagal Subscribe ke Topic $topic: $e');
     }
   }
 
@@ -436,9 +435,9 @@ class PushServiceImpl implements PushRepository {
   Future<void> unsubscribeTopic([String topic = defaultTopic]) async {
     try {
       await _messaging.unsubscribeFromTopic(topic);
-      debugPrint('Berhasil Unsubscribe dari Topic: $topic');
+      safeLog('Berhasil Unsubscribe dari Topic: $topic');
     } catch (e) {
-      debugPrint('Gagal Unsubscribe dari Topic $topic: $e');
+      safeLog('Gagal Unsubscribe dari Topic $topic: $e');
     }
   }
 
