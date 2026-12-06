@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../auth/presentation/providers/auth_providers.dart';
+import '../../../../core/analytics.dart';
 import '../../../push/domain/repositories/push_repository.dart';
 import '../../../push/presentation/providers/push_providers.dart';
 import '../../../../routes.dart';
@@ -61,6 +62,12 @@ class _HomePageState extends ConsumerState<HomePage> {
                   subtitle: const Text('Lihat pengumuman #1'),
                   trailing: const Icon(Icons.arrow_forward_ios),
                   onTap: () {
+                    // Telemetry non-sensitif (jobsheet 14): aksi buka
+                    // pengumuman, TANPA id konten/pengguna.
+                    logBetaEvent(
+                      'announcement_opened',
+                      parameters: {'screen_name': 'home'},
+                    );
                     // push (bukan go): halaman detail adalah sub-layar yang
                     // harus punya back — skenario profiling bolak-balik daftar.
                     context.push(
