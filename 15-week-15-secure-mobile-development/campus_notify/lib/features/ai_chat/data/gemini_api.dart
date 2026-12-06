@@ -43,9 +43,11 @@ class GeminiApi {
     required String question,
   }) async {
     try {
+      // Jobsheet 15 (M1/M5): kredensial TIDAK boleh di URL/query string —
+      // URL bisa tertinggal di log/proxy. Gemini menerima header x-goog-api-key.
       final response = await _dio.post<Map<String, dynamic>>(
         _baseUrl,
-        queryParameters: {'key': apiKey},
+        options: Options(headers: {'x-goog-api-key': apiKey}),
         data: {
           'systemInstruction': {
             'parts': [

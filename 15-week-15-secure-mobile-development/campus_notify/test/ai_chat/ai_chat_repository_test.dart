@@ -30,12 +30,16 @@ class StubAdapter implements HttpClientAdapter {
   final int status;
   final Map<String, dynamic>? body;
 
+  /// Request terakhir yang lewat adapter — dipakai uji keamanan (jobsheet 15).
+  RequestOptions? lastOptions;
+
   @override
   Future<ResponseBody> fetch(
     RequestOptions options,
     Stream<List<int>>? requestStream,
     Future<void>? cancelFuture,
   ) async {
+    lastOptions = options;
     return ResponseBody.fromString(
       jsonEncode(body ?? {}),
       status,
@@ -181,6 +185,21 @@ void main() {
         GeminiApi.systemPrompt,
         allOf(contains('Bahasa Indonesia'), contains('NIK')),
       );
+    });
+
+    // Jobsheet 15 SEC-001 (M1/M5): kredensial tidak boleh lewat URL —
+    // query string bisa tertinggal di log, proxy, dan riwayat.
+    test('API key dikirim sebagai header, BUKAN query string/URL', () async {
+      final stub = StubAdapter(status: 200, body: geminiBody('ok'));
+      final api = GeminiApi(dio: Dio()..httpClientAdapter = stub);
+
+      await api.generate(apiKey: 'RAHASIA-KEY-123', question: 'jadwal?');
+
+      final opts = stub.lastOptions!;
+      expect(opts.headers['x-goog-api-key'], 'RAHASIA-KEY-123');
+      expect(opts.path, isNot(contains('RAHASIA-KEY-123')));
+      expect(opts.queryParameters.containsValue('RAHASIA-KEY-123'), isFalse);
+      expect(opts.uri.toString(), isNot(contains('key=')));
     });
   });
 }
