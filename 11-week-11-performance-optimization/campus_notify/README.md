@@ -81,11 +81,12 @@ perbandingan median), bukan satu angka tunggal.
 - Perbaikan prasyarat harness (bukan optimasi): navigasi kartu `context.go`
   → `context.push` agar halaman detail punya tombol back (komitmen
   `2df5067`) — tanpa ini skenario navigasi bolak-balik mustahil jalan.
-- `flutter analyze` (standar, seperti yang dijalankan CI): 7 **info** berupa
-  deprecation `package:flutter/material.dart`
+- `flutter analyze`: 7 **info** berupa deprecation `package:flutter/material.dart`
   dari SDK Flutter 3.50.2 (terbit 4 Des) yang berlaku ke SEMUA file UI —
   migrasi `material_ui` sengaja tidak dilakukan di jobsheet performa ini
-  karena berisiko mengubah perilaku app minggu 6–10.
+  karena berisiko mengubah perilaku app minggu 6–10. SDK baru ini membuat
+  info bersifat fatal, sehingga CI memakai `--no-fatal-infos` (warning/error
+  tetap memblokir; 0 warning/error di project ini).
 
 ## Hasil screenshot di perangkat asli
 
@@ -102,7 +103,7 @@ folder [`screenshots/week11/`](screenshots/week11/):
 Perintah dijalankan di root project ini, hasil 6 Desember 2026:
 
 ```
-$ flutter analyze
+$ flutter analyze --no-fatal-infos     # seperti dijalankan CI (lihat catatan)
 7 issues found.  (seluruhnya info deprecation SDK material.dart — lihat §Hasil)
 
 $ dart format --output=none --set-exit-if-changed .
