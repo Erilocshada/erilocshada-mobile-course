@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_driver/flutter_driver.dart';
@@ -34,45 +35,119 @@ void main() {
     stdout.writeln('screenshot -> ${file.path}');
   }
 
+  // Sampling PSS (dumpsys meminfo) di checkpoint tetap — host-side, jadi
+  // tidak bentrok dengan adb calls flutter tool seperti sampler detached.
+  final memFile = File('$outDir/$label-meminfo.csv');
+  Future<void> mem(String step) async {
+    final result = await Process.run(
+      'adb',
+      const ['shell', 'dumpsys', 'meminfo', 'com.example.campus_notify'],
+      stdoutEncoding: null,
+    );
+    final out = String.fromCharCodes(result.stdout as List<int>);
+    final pss = RegExp(r'TOTAL PSS:\s+(\d+)').firstMatch(out)?.group(1) ?? 'NA';
+    await memFile.parent.create(recursive: true);
+    await memFile.writeAsString(
+      '$step,${DateTime.now().millisecondsSinceEpoch},$pss\n',
+      mode: FileMode.append,
+      flush: true,
+    );
+    stdout.writeln('mem $step -> PSS ${pss}KB');
+  }
+
+  // Durasi transisi langkah (tap -> layar tampil) — bukti latency nyata
+  // untuk optimasi cache & rebuild, dibandingkan langsung before vs after.
+  final stepFile = File('$outDir/$label-steps.csv');
+  Future<T> timed<T>(String name, Future<T> Function() body) async {
+    final sw = Stopwatch()..start();
+    final result = await body();
+    sw.stop();
+    await stepFile.parent.create(recursive: true);
+    await stepFile.writeAsString(
+      '$name,${sw.elapsedMilliseconds}\n',
+      mode: FileMode.append,
+      flush: true,
+    );
+    stdout.writeln('step $name -> ${sw.elapsedMilliseconds}ms');
+    return result;
+  }
+
   test('skenario profiling: login, navigasi bolak-balik, chat AI, scroll', () async {
+    await memFile.writeAsString('step,ts,pss_kb\n', flush: true);
+    await stepFile.writeAsString('step,ms\n', flush: true);
     final driver = await FlutterDriver.connect();
     await driver.checkHealth();
     await driver.clearTimeline();
 
     await shot(1, 'login');
 
-    await driver.tap(find.byValueKey('login-email'));
-    await driver.enterText('test@gmail.com');
-    await driver.tap(find.byValueKey('login-password'));
-    await driver.enterText('123456');
+    // Sesi bisa tersisa dari run sebelumnya (token di Secure Storage) —
+    // login hanya dikerjakan kalau halaman login yang muncul.
+    var onLoginPage = true;
+    try {
+      await driver.waitFor(
+        find.byValueKey('login-email'),
+        timeout: const Duration(seconds: 10),
+      );
+    } on TimeoutException {
+      onLoginPage = false;
+    }
+
+    if (onLoginPage) {
+      await driver.tap(find.byValueKey('login-email'));
+      await driver.enterText('test@gmail.com');
+      await driver.tap(find.byValueKey('login-password'));
+      await driver.enterText('123456');
+    }
 
     await driver.startTracing();
 
-    await driver.tap(find.byValueKey('login-submit'));
-    await driver.waitFor(
-      find.byValueKey('home-announcement'),
-      timeout: const Duration(seconds: 25),
-    );
+    if (onLoginPage) {
+      await timed('login-ke-home', () async {
+        await driver.tap(find.byValueKey('login-submit'));
+        return driver.waitFor(
+          find.byValueKey('home-announcement'),
+          timeout: const Duration(seconds: 25),
+        );
+      });
+    } else {
+      await driver.waitFor(
+        find.byValueKey('home-announcement'),
+        timeout: const Duration(seconds: 25),
+      );
+    }
     await shot(2, 'home');
+    await mem('home-idle');
 
     // Navigasi daftar -> detail -> kembali, 3x: memicu rebuild + potensi leak.
     for (var i = 0; i < 3; i++) {
-      await driver.tap(find.byValueKey('home-announcement'));
-      await driver.waitFor(find.text('Detail Pengumuman'));
-      await driver.tap(find.pageBack());
-      await driver.waitFor(find.byValueKey('home-announcement'));
+      await timed('navigasi-$i', () async {
+        await driver.tap(find.byValueKey('home-announcement'));
+        await driver.waitFor(find.text('Detail Pengumuman'));
+        await driver.tap(find.pageBack());
+        return driver.waitFor(find.byValueKey('home-announcement'));
+      });
     }
+    await mem('setelah-3x-navigasi');
 
     // Chat AI: tiga pertanyaan beruntun (fallback lokal) -> daftar pesan memanjang.
     await driver.tap(find.byValueKey('home-ai'));
     await driver.waitFor(find.byValueKey('chat-input'));
-    for (final question in ['jadwal uts', 'beasiswa', 'perpustakaan']) {
+    const questions = ['jadwal uts', 'beasiswa', 'perpustakaan'];
+    for (final (i, question) in questions.indexed) {
       await driver.tap(find.byValueKey('chat-input'));
       await driver.enterText(question);
-      await driver.tap(find.byValueKey('chat-send'));
-      await Future<void>.delayed(const Duration(seconds: 2));
+      await timed('kirim-$i', () async {
+        await driver.tap(find.byValueKey('chat-send'));
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+        return driver.waitForAbsent(
+          find.byType('ProgressIndicator'),
+          timeout: const Duration(seconds: 20),
+        );
+      });
     }
     await shot(3, 'chat-terisi');
+    await mem('chat-terisi');
 
     // Scroll cepat pada daftar pesan.
     final list = find.byType('ListView');
@@ -82,6 +157,7 @@ void main() {
     for (var i = 0; i < 6; i++) {
       await driver.scroll(list, 0, -320, const Duration(milliseconds: 60));
     }
+    await mem('setelah-scroll');
 
     await driver.tap(find.pageBack());
     await driver.waitFor(find.byValueKey('home-ai'));
@@ -99,6 +175,7 @@ void main() {
 
     await driver.forceGC();
     await shot(4, 'home-setelah-gc');
+    await mem('home-setelah-gc');
 
     await driver.close();
   }, timeout: const Timeout(Duration(minutes: 8)));
