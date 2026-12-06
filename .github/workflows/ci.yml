@@ -1,0 +1,34 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main, develop]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        project:
+          - 08-week-8-mid-project-review-&-code-review/campus_notify
+          - 09-week-9-ai-assisted-development/week5_offline_notes
+          - 11-week-11-performance-optimization/campus_notify
+    defaults:
+      run:
+        working-directory: ${{ matrix.project }}
+    name: verify ${{ matrix.project }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      # Flutter 3.50.2 (stable, 4 Des) menjadikan info depredasi material.dart
+      # lintas SEMUA project kursus ini fatal secara default. Warning/error
+      # tetap mematikan CI; info dicatat, tidak memblokir.
+      - run: flutter analyze --no-fatal-infos
+      - run: dart format --output=none --set-exit-if-changed .
+      - run: flutter test
